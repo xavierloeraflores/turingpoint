@@ -7,6 +7,8 @@
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/WorldSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/AutomationTest.h"
@@ -19,7 +21,13 @@ IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShooterDroneFlightTest, "TuringPoint.Shooter.D
 bool FShooterDroneFlightTest::RunTest(const FString& Parameters)
 {
 	FTestWorldWrapper Sim;
-	if (!Sim.CreateTestWorld(EWorldType::Game) || !Sim.BeginPlayInTestWorld())
+	if (!Sim.CreateTestWorld(EWorldType::Game))
+	{
+		Sim.ForwardErrorMessages(this);
+		return false;
+	}
+	Sim.GetTestWorld()->GetWorldSettings()->DefaultGameMode = AGameModeBase::StaticClass();
+	if (!Sim.BeginPlayInTestWorld())
 	{
 		Sim.ForwardErrorMessages(this);
 		return false;

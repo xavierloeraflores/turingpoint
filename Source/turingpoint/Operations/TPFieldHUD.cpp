@@ -5,6 +5,7 @@
 #include "World/TPActivityDirector.h"
 #include "World/TPEncounterEnemy.h"
 #include "Enemies/RevenantEnemy.h"
+#include "Variant_Shooter/AI/ShooterDrone.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
@@ -112,8 +113,12 @@ public:
 			for (TActorIterator<ATPEncounterEnemy> It(PC.GetWorld()); It; ++It)
 				if (It->Health > 0) Plot(It->GetActorLocation(), EContact::Hostile);
 			if (Director && Director->Destination == ETPDestination::ArcticOutpost)
+			{
 				for (TActorIterator<ARevenantEnemy> It(PC.GetWorld()); It; ++It)
 					if (!It->IsDefeated()) Plot(It->GetActorLocation(), EContact::Hostile);
+				for (TActorIterator<AShooterDrone> It(PC.GetWorld()); It; ++It)
+					Plot(It->GetActorLocation(), EContact::Hostile);
+			}
 
 			const int32 Team = Director ? Director->GetPlayerTeam(&PC) : INDEX_NONE;
 			if (const auto* Game = PC.GetWorld()->GetGameState())

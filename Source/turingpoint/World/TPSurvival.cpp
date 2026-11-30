@@ -1,6 +1,7 @@
 #include "World/TPActivityDirector.h"
 #include "World/TPSurvivalIngress.h"
 #include "Enemies/RevenantEnemy.h"
+#include "Variant_Shooter/AI/ShooterDrone.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 
@@ -28,7 +29,7 @@ void ATPActivityDirector::TickSurvival(float Now)
 		ObjectiveTarget = 3 + FMath::Min(WavesSent, 12) + (Players.Num() - 1) * 2 + Difficulty - 1;
 		ObjectiveProgress = 0;
 		Deadline = 0;
-		ObjectiveText = FString::Printf(TEXT("Wave %d  /  Defeat the Revenants"), WavesSent);
+		ObjectiveText = FString::Printf(TEXT("Wave %d  /  Repel the assault"), WavesSent);
 	}
 
 	// Refill a lost spawn (e.g. fall out of world) without counting it as a kill.
@@ -40,7 +41,20 @@ void ATPActivityDirector::TickSurvival(float Now)
 		SpawnOrdinal = (SpawnOrdinal + 1) % Ingresses.Num();
 		if (!Ingress || Players.ContainsByPredicate([Ingress](const FVector& P)
 			{ return FVector::DistSquared2D(P, Ingress->GetActorLocation()) < FMath::Square(1500.f); })) continue;
-		const FTransform Transform = Ingress->GetActorTransform();
+		FTransform Transform = Ingress->GetActorTransform();
+		const int32 WaveSlot = SurvivalEnemies.Num() + ObjectiveProgress + 1;
+		if (WaveSlot % 4 == 0)
+		{
+			Transform.AddToTranslation(FVector(0, 0, 180));
+			FActorSpawnParameters Params;
+			Params.Owner = this;
+			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
+			auto* Drone = GetWorld()->SpawnActor<AShooterDrone>(AShooterDrone::StaticClass(), Transform, Params);
+			if (!IsValid(Drone)) continue;
+			Drone->OnDefeated.AddUObject(this, &ThisClass::SurvivalEnemyDefeated);
+			SurvivalEnemies.Add(Drone);
+			return;
+		}
 		auto* Enemy = GetWorld()->SpawnActorDeferred<ARevenantEnemy>(ARevenantEnemy::StaticClass(), Transform,
 			this, nullptr, ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding);
 		if (!Enemy) continue;
@@ -54,7 +68,7 @@ void ATPActivityDirector::TickSurvival(float Now)
 	}
 }
 
-void ATPActivityDirector::SurvivalEnemyDefeated(ARevenantEnemy* Enemy, AController* Killer)
+void ATPActivityDirector::SurvivalEnemyDefeated(APawn* Enemy, AController* Killer)
 {
 	if (!SurvivalEnemies.RemoveSingleSwap(Enemy)) return;
 	Credit(Killer, TEXT("EnemyKill"));

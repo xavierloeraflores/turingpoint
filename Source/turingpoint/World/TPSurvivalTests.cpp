@@ -1,6 +1,8 @@
 #if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
 
 #include "Enemies/RevenantEnemy.h"
+#include "Variant_Shooter/AI/ShooterDrone.h"
+#include "Components/StaticMeshComponent.h"
 #include "Operations/TPExpedition.h"
 #include "Progression/TPProgressionComponent.h"
 #include "World/TPActivityDirector.h"
@@ -81,6 +83,21 @@ bool FTPSurvivalTest::RunTest(const FString& Parameters)
 	auto* Replica = Worlds.FindReplicatedObjectOnClient(Enemy);
 	if (!TestNotNull(TEXT("Spawned enemy replicated"), Replica)) return false;
 	TestEqual(TEXT("Client received the live spawn's kit"), Replica->Loadout.Get(), Enemy->Loadout.Get());
+	AShooterDrone* FirstDrone = nullptr;
+	if (!TestTrue(TEXT("First wave brings air support"), Worlds.TickUntil([&]
+	{
+		for (TActorIterator<AShooterDrone> It(World); It; ++It) FirstDrone = *It;
+		return FirstDrone != nullptr;
+	}, 80))) return false;
+	const FVector AirStart = FirstDrone->GetActorLocation();
+	if (!TestTrue(TEXT("Wave drone replicates"), Worlds.TickUntil([&]
+		{ return Worlds.FindReplicatedObjectOnClient(FirstDrone) != nullptr; }, 40))) return false;
+	const FVector Apron = PC->GetPawn()->GetActorLocation();
+	const double StartingDistance = FVector::Dist2D(AirStart, Apron);
+	const bool bAdvanced = Worlds.TickUntil([&]
+		{ return FVector::Dist2D(FirstDrone->GetActorLocation(), Apron) < StartingDistance - 150; }, 120);
+	TestTrue(FString::Printf(TEXT("Drone closes on the apron from %s (reached %s)"), *AirStart.ToCompactString(),
+		*FirstDrone->GetActorLocation().ToCompactString()), bAdvanced);
 
 	// A player can hold the far side of the map without returning to a trigger.
 	if (!TestTrue(TEXT("Guardian can occupy the motor pool roof"),
@@ -89,17 +106,48 @@ bool FTPSurvivalTest::RunTest(const FString& Parameters)
 	{
 		const int32 Target = 3 + Wave;
 		if (!TestTrue(TEXT("Next wave reaches the client"), Worlds.TickUntil([&] { return Remote->ObjectiveTarget == Target; }, 100))) return false;
+		int32 DroneKills = 0;
 		for (int32 Kills = 0; Kills < Target; ++Kills)
 		{
-			ARevenantEnemy* Victim = nullptr;
+			APawn* Victim = nullptr;
 			if (!TestTrue(TEXT("Wave continues spawning"), Worlds.TickUntil([&]
 			{
 				for (TActorIterator<ARevenantEnemy> It(World); It; ++It)
 					if (!It->IsDefeated()) { Victim = *It; return true; }
+				for (TActorIterator<AShooterDrone> It(World); It; ++It)
+					{ Victim = *It; return true; }
 				return false;
 			}, 60))) return false;
-			UGameplayStatics::ApplyDamage(Victim, 10000, PC, PC->GetPawn(), nullptr);
+			if (auto* Drone = Cast<AShooterDrone>(Victim))
+			{
+				++DroneKills;
+				bool bCredited = false;
+				const FDelegateHandle Receipt = Drone->OnDefeated.AddLambda([&](APawn*, AController* Killer)
+					{ bCredited = Killer == PC; });
+				for (FName Name : {FName(TEXT("Rotor0")), FName(TEXT("Rotor1"))})
+				{
+					auto* Rotor = CastChecked<UStaticMeshComponent>(Drone->GetDefaultSubobjectByName(Name));
+					const FVector Hub = Rotor->GetComponentLocation();
+					const FVector Up = Drone->GetActorUpVector();
+					FHitResult Hit;
+					World->LineTraceSingleByChannel(Hit, Hub + Up * 40, Hub, ECC_Visibility,
+						FCollisionQueryParams(SCENE_QUERY_STAT(SurvivalRotorShot), true));
+					if (!TestTrue(TEXT("Guardian visibility trace hits a rotor weak point"),
+						Hit.GetComponent() == Rotor && Rotor->ComponentHasTag(TEXT("WeakPoint"))))
+					{
+						Drone->OnDefeated.Remove(Receipt);
+						return false;
+					}
+					UGameplayStatics::ApplyPointDamage(Drone, 100, -Up, Hit, PC, PC->GetPawn(), nullptr);
+				}
+				TestTrue(TEXT("Drone crash counts toward wave completion"), Worlds.TickUntil([&]
+					{ return !IsValid(Victim); }, 80));
+				if (IsValid(Drone)) Drone->OnDefeated.Remove(Receipt);
+				TestTrue(TEXT("Crash preserves the Guardian's kill credit"), bCredited);
+			}
+			else UGameplayStatics::ApplyDamage(Victim, 10000, PC, PC->GetPawn(), nullptr);
 		}
+		TestEqual(TEXT("One drone for every four wave slots"), DroneKills, Target / 4);
 		TestTrue(TEXT("Clear starts the timed intermission"), Director->ObjectiveTarget == 0 && Director->Deadline > World->GetTimeSeconds());
 		Worlds.TickAll(25);
 		TestEqual(TEXT("No early wave during intermission"), Remote->ObjectiveTarget, 0);

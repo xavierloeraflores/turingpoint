@@ -7,6 +7,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Net/UnrealNetwork.h"
+#include "NavigationPath.h"
+#include "NavigationSystem.h"
+#include "World/TPActivityDirector.h"
 #include "PhysicsEngine/RadialForceComponent.h"
 #include "ShooterCharacter.h"
 #include "ShooterGameMode.h"
@@ -50,6 +53,7 @@ AShooterDrone::AShooterDrone()
 	{
 		auto* Rotor = CreateDefaultSubobject<UStaticMeshComponent>(*FString::Printf(TEXT("Rotor%d"), Index));
 		Rotor->SetupAttachment(Chassis);
+		Rotor->ComponentTags.Add(TEXT("WeakPoint"));
 		Rotor->SetStaticMesh(BladeAsset.Object);
 		Rotor->SetRelativeLocation(Hubs[Index]);
 		Rotor->SetRelativeRotation(FRotator(0, Index * 57.0f, 0));
@@ -131,16 +135,24 @@ void AShooterDrone::UpdateTarget(float Time)
 	Target.Reset();
 	const FVector Here = GetActorLocation();
 	float BestDistSq = FMath::Square(ScanRange);
+	const auto* Director = Cast<ATPActivityDirector>(GetOwner());
+	APawn* Pursuit = nullptr;
+	double NearestDistSq = DBL_MAX;
 	FCollisionQueryParams Query(SCENE_QUERY_STAT(DroneSight), false, this);
 	for (auto It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
 		APawn* Pawn = It->IsValid() ? It->Get()->GetPawn() : nullptr;
 		const AShooterCharacter* Character = Cast<AShooterCharacter>(Pawn);
-		if (!IsValid(Pawn) || (Character && Character->IsDead()) || Pawn->ActorHasTag(TEXT("Dead")))
+		if (!IsValid(Pawn) || (Director && !Director->IsLivePlayer(Pawn)) || (Character && Character->IsDead()) || Pawn->ActorHasTag(TEXT("Dead")))
 		{
 			continue;
 		}
 		const float DistSq = FVector::DistSquared(Here, Pawn->GetActorLocation());
+		if (Director && DistSq < NearestDistSq)
+		{
+			Pursuit = Pawn;
+			NearestDistSq = DistSq;
+		}
 		FHitResult Sight;
 		if (DistSq < BestDistSq && (!GetWorld()->LineTraceSingleByChannel(Sight, Here, Pawn->GetActorLocation(), ECC_Visibility, Query) || Sight.GetActor() == Pawn))
 		{
@@ -157,6 +169,31 @@ void AShooterDrone::UpdateTarget(float Time)
 		const float Strafe = FMath::Sin(Time * .65f) * (BrokenRotors ? 45.0f : 155.0f);
 		FlightGoal = PlayerLocation + Away * 680.0f + FVector::CrossProduct(FVector::UpVector, Away) * Strafe;
 		FlightGoal.Z += BrokenRotors ? 85.0f : 190.0f;
+	}
+	else if (Pursuit)
+	{
+		// Follow the outpost's walkable corridors at flight height when the player is out of sight.
+		FVector Waypoint = Pursuit->GetActorLocation();
+		auto* Nav = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
+		FNavLocation Start, End;
+		const FVector SearchExtent(180, 180, 600);
+		if (Nav && Nav->ProjectPointToNavigation(Here, Start, SearchExtent) &&
+			Nav->ProjectPointToNavigation(Waypoint, End, SearchExtent))
+		{
+			const auto* Path = Nav->FindPathToLocationSynchronously(this, Start.Location, End.Location);
+			if (Path && Path->IsValid())
+			{
+				for (const FVector& Point : Path->PathPoints)
+				{
+					if (FVector::DistSquared2D(Here, Point) > FMath::Square(90.0))
+					{
+						Waypoint = Point;
+						break;
+					}
+				}
+			}
+		}
+		FlightGoal = Waypoint + FVector(0, 0, BrokenRotors ? 110 : 210);
 	}
 	else if (BrokenRotors)
 	{
@@ -285,6 +322,7 @@ float AShooterDrone::TakeDamage(float Damage, const FDamageEvent& Event, AContro
 	}
 	if (RemainingHull <= 0 || FMath::CountBits(BrokenRotors) >= 2)
 	{
+		CrashInstigator = InstigatorController;
 		StartCrash();
 	}
 	return Applied;
@@ -325,6 +363,7 @@ void AShooterDrone::Explode()
 	Blast->FireImpulse();
 	UGameplayStatics::ApplyRadialDamageWithFalloff(this, 65, 8, GetActorLocation(), 65, Blast->Radius, 1, nullptr, {this}, this, GetController());
 	ShowExplosion(GetActorLocation());
+	OnDefeated.Broadcast(this, CrashInstigator.Get());
 	if (AShooterGameMode* GM = GetWorld()->GetAuthGameMode<AShooterGameMode>())
 	{
 		GM->IncrementTeamScore(1);

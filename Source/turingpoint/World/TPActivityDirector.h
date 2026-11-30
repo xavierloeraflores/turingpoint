@@ -6,7 +6,6 @@
 #include "TPActivityDirector.generated.h"
 
 class ATPEncounterEnemy;
-class ARevenantEnemy;
 class ATPSurvivalIngress;
 class APlayerState;
 class UTPGrayboxLayout;
@@ -84,7 +83,7 @@ private:
 	void TickControl();
 	void PrepareSurvival();
 	void TickSurvival(float Now);
-	void SurvivalEnemyDefeated(ARevenantEnemy* Enemy, AController* Killer);
+	void SurvivalEnemyDefeated(APawn* Enemy, AController* Killer);
 	void Credit(AController* Player, FName Event, int32 Amount = 1);
 	void RegisterParticipant(AController* Player);
 	void EnsureTeam(AController* Player);
@@ -95,7 +94,7 @@ private:
 	UPROPERTY(Replicated) TArray<FTPControlMember> Members;
 	UPROPERTY(Transient) TArray<TObjectPtr<ATPEncounterEnemy>> Enemies;
 	TArray<TWeakObjectPtr<ATPSurvivalIngress>> Ingresses;
-	TArray<TWeakObjectPtr<ARevenantEnemy>> SurvivalEnemies;
+	TArray<TWeakObjectPtr<APawn>> SurvivalEnemies;
 	TSet<TWeakObjectPtr<APlayerState>> Participants;
 	TSet<TWeakObjectPtr<APawn>> Defeated;
 	struct FPlayerVisits

@@ -2,7 +2,6 @@
 #include "Guardian/TPGuardianCharacter.h"
 #include "World/TPEncounterEnemy.h"
 #include "World/TPGrayboxLayout.h"
-#include "Enemies/RevenantEnemy.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"

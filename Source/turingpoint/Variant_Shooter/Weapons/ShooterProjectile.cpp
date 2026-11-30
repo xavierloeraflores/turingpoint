@@ -4,6 +4,7 @@
 #include "ShooterProjectile.h"
 #include "Enemies/TPEnemyRound.h"
 #include "Variant_Shooter/AI/ShooterNPC.h"
+#include "Variant_Shooter/AI/ShooterDrone.h"
 #include "Components/SphereComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -46,7 +47,7 @@ void AShooterProjectile::BeginPlay()
 	// ignore the pawn that shot this projectile
 	CollisionComponent->IgnoreActorWhenMoving(GetInstigator(), true);
 
-	if (!bExplodeOnHit && GetInstigator<AShooterNPC>())
+	if (!bExplodeOnHit && (GetInstigator<AShooterNPC>() || GetInstigator<AShooterDrone>()))
 	{
 		CollisionComponent->SetSphereRadius(2.f);
 		TArray<UStaticMeshComponent*> BulletMeshes;

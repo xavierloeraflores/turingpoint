@@ -71,7 +71,7 @@ public:
 	UPROPERTY(Replicated, EditAnywhere, BlueprintReadOnly, Category="Revenant") TObjectPtr<URevenantLoadout> Loadout;
 	bool IsDefeated() const { return Playback.Motion == ERevenantMotion::Dead; }
 	bool bHuntPlayers = false;
-	DECLARE_MULTICAST_DELEGATE_TwoParams(FDefeated, ARevenantEnemy*, AController*);
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FDefeated, APawn*, AController*);
 	FDefeated OnDefeated;
 
 private:

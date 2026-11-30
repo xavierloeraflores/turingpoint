@@ -16,6 +16,8 @@ class TURINGPOINT_API AShooterDrone : public APawn
 
 public:
 	AShooterDrone();
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FDefeated, APawn*, AController*);
+	FDefeated OnDefeated;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual float TakeDamage(float Damage, FDamageEvent const& DamageEvent, AController* EventInstigator, AActor* DamageCauser) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
@@ -62,6 +64,7 @@ private:
 	FVector Home;
 	FVector FlightGoal;
 	TWeakObjectPtr<APawn> Target;
+	TWeakObjectPtr<AController> CrashInstigator;
 
 	void UpdateTarget(float Time);
 	void ApplyFlightForces();
