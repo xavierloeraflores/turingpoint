@@ -1,4 +1,5 @@
-"""Blender background authoring script. Coordinates are metres, +X along the corridor."""
+"""Build both benchmark libraries in Blender. Coordinates are in metres."""
+import runpy
 import bpy
 import bmesh
 import json
@@ -197,115 +198,6 @@ def instance(mesh, pos, angle=0):
     placements.append(dict(mesh=mesh, pos=pos, angle=angle))
 
 
-# Municipal exchange: matched equipment bays inside precast flood defences.
-box("Precast spine", (0,.15,1.7), (2.38,.30,3.4), "Cast", .016)
-box("Damp base course", (0,-.021,.19), (2.38,.04,.38), "Basalt")
-for x in (-.99, .99):
-    for z in (.67, 2.79):
-        rod("Recessed form tie", (x,-.014,z), (x,.002,z), .023, "Basalt")
-box("Service datum", (0,-.011,2.51), (2.38,.015,.048), "Teal")
-close_module("SM_PrecastBay")
-
-box("Raised service tile", (0,0,-.08), (2.385,1.59,.16), "Basalt")
-for x in (-1.09,1.09):
-    for y in (-.70,.70):
-        rod("Flush lifting socket", (x,y,-.001),(x,y,.002),.021,"Graphite")
-close_module("SM_AccessFloor")
-
-box("Cabinet shell", (0,0,1.03), (.86,.72,2.06), "Bone", .042)
-box("Isolation foot", (0,0,.09), (.95,.79,.18), "Boot")
-box("Front seal", (0,-.37,1.06), (.79,.065,1.84), "Graphite", .024)
-for i in range(10):
-    z = .34+i*.147
-    box("Hot swap cartridge", (0,-.416,z), (.69,.104,.119), "Teal", .011)
-    for j in range(7):
-        box("Recessed air inlet", (-.253+j*.063,-.472,z), (.041,.009,.052), "Boot", .004)
-    box("Latch", (.268,-.478,z), (.10,.022,.038), "Steel", .004)
-    box("Status diode", (.318,-.478,z+.036), (.022,.006,.011), "Ice" if i%4 else "Amber")
-box("Service header", (0,-.417,1.88), (.71,.08,.19), "Bone")
-marking("Panel identification", "CONTINUITY   /   ARRAY", (-.30,-.46,1.875), .045, "Graphite")
-for x in (-.39,.39):
-    rod("Face rail", (x,-.41,.19),(x,-.41,1.92), .018,"Steel")
-    for z in (.23, 1.78):
-        rod("Captive fastener",(x,-.434,z),(x,-.415,z),.017,"Graphite",6)
-close_module("SM_ContinuityRack")
-
-box("Main air trunk", (0,0,0), (2.38,.46,.31), "Steel", .042)
-for x in (-1.11,1.11):
-    box("Flange", (x,0,0), (.046,.50,.35), "Graphite", .018)
-    rod("Hanger", (x,0,.16), (x,0,.53), .019,"Graphite")
-for y, r, mat in [(.44,.072,"Teal"),(.65,.058,"Copper")]:
-    rod("Jacketed return",(-1.20,y,-.04),(1.20,y,-.04),r,mat)
-    rod("Coupler",(.88,y,-.04),(.97,y,-.04),r+.016,"Steel")
-box("Task light hood", (0,-.34,-.16), (1.58,.17,.15), "Graphite")
-box("Frosted diffuser", (0,-.34,-.244), (1.48,.131,.033), "Ice")
-close_module("SM_UtilitySpine")
-
-box("Airlock frame", (0,0,1.64), (.46,3.04,3.28), "Teal", .09)
-box("Pressure gasket", (-.247,0,1.43), (.09,2.42,2.85), "Graphite", .08)
-for side in (-1,1):
-    box("Pressure leaf", (-.31,side*.594,1.42), (.102,1.15,2.72), "Bone", .04)
-    box("Kick guard", (-.37,side*.596,.33), (.04,1.12,.49), "Steel", .008)
-    box("Reinforced view port", (-.374,side*.58,1.83), (.045,.77,.42), "Graphite", .035)
-    box("Wired glass", (-.404,side*.58,1.83), (.02,.68,.34), "Glass")
-box("Transom sign", (-.275,0,3.01), (.080,2.54,.32), "Graphite")
-marking("Vault designation","07   /   CONTINUITY",(-.321,1.07,2.947),.19,side=True)
-box("Call plate",(-.26,-1.38,1.29),(.09,.17,.33),"Graphite")
-box("Call indicator",(-.315,-1.38,1.33),(.024,.11,.083),"Amber")
-close_module("SM_PressureDoor")
-
-box("Equipment foundation", (0,0,.12),(1.12,.52,.24),"Basalt",.04)
-box("Utility pedestal", (0,0,.84),(.89,.38,1.45),"Signal",.065)
-box("Recessed breaker surround",(0,-.213,.94),(.69,.07,1.06),"Graphite",.027)
-box("Service access panel",(0,-.26,.82),(.58,.035,.66),"Bone")
-marking("Registry","AUX 7",(-.23,-.286,1.017),.095,"Graphite")
-for x in (-.17,0,.17):
-    rod("Cable gland",(x,0,1.54),(x,0,1.65),.049,"Boot")
-    cable("Service loop",[(x,0,1.65),(x+.04,.12,1.82),(x+.19,.23,1.63),(x+.22,.25,.40)],.019,"Boot")
-close_module("SM_TransferPedestal")
-
-box("Plenum soffit", (0,0,.09),(2.391,6.52,.18),"Basalt",.013)
-for y in (-2.2,0,2.2):
-    box("Acoustic liner", (0,y,-.035),(2.20,1.98,.07),"Graphite")
-box("Precast roof rib",(-1.13,0,-.07),(.13,6.50,.14),"Cast",.025)
-close_module("SM_Plenum")
-
-box("Stove enamel wayfinding", (0,0,0),(2.05,.042,.77),"Teal",.035)
-box("Signal tab",(-.89,-.025,0),(.15,.01,.64),"Signal")
-marking("Facility name","FLOOD CONTROL",(-.72,-.027,.08),.170)
-marking("Power authority","MUNICIPAL POWER AUTHORITY",(-.71,-.027,-.069),.067)
-marking("Last human inspection","LOWER EXCHANGE     /     11.04.2050",(-.71,-.027,-.19),.044)
-close_module("SM_FloodDistrictSign")
-
-for i in range(4):
-    z = .4+i*.145
-    rod("Distribution main",(-1.2,0,z),(1.2,0,z),.045,"Copper" if i==2 else "Graphite")
-    for x in (-.84,.84):
-        rod("Service collar",(x-.027,0,z),(x+.027,0,z),.056,"Steel")
-for x in (-.86,.86):
-    box("Pipe support",(x,.07,.63),(.074,.16,.62),"Graphite")
-close_module("SM_FloodMains")
-
-for i in range(7):
-    x = -7.2 + i*2.4
-    for j in range(4):
-        instance("SM_AccessFloor",(x,(j-1.5)*1.6,0))
-    instance("SM_PrecastBay",(x,3.12,0))
-    instance("SM_PrecastBay",(x,-3.12,0),180)
-    instance("SM_Plenum",(x,0,3.40))
-    instance("SM_UtilitySpine",(x,1.24,2.87))
-    instance("SM_FloodMains",(x,-2.99,0),180)
-    if i in (1,2,3,4,5):
-        for d in (-.53,.53):
-            instance("SM_ContinuityRack",(x+d,2.48,0))
-    if i in (2,4,5):
-        instance("SM_TransferPedestal",(x,-2.72,0),180)
-instance("SM_PressureDoor",(8.13,0,0))
-instance("SM_PrecastBay",(8.1,2.65,0),-90)
-instance("SM_PrecastBay",(8.1,-2.65,0),-90)
-instance("SM_FloodDistrictSign",(-1.3,-3.04,2.05),180)
-
-
 def light(name,pos,energy,color,size,at):
     data = bpy.data.lights.new(name,"AREA")
     obj = bpy.data.objects.new(name,data)
@@ -338,14 +230,6 @@ def review(name, camera, target, lens, ambient):
     scene.render.image_settings.file_format = "JPEG"
     bpy.ops.render.render(write_still=True)
 
-
-for x in (-5,0,5):
-    light("Overhead strip",(x,.8,2.68),150,(.72,.92,1),2.0,(x,-.15,0))
-light("Service light",(5,-2.2,2.5),195,(1,.48,.24),2,(7,0,1))
-light("Portal spill",(-7,-.5,3.0),350,(.61,.78,1),4,(-1,1.5,1))
-review("ContinuityVault",(-7.85,-1.91,1.57),(5.5,1.03,1.33),25,(.14,.17,.20))
-for obj in list(scene.objects):
-    bpy.data.objects.remove(obj, do_unlink=True)
 
 # Arc Lance: a sealed induction yoke around a luminous ceramic field core.
 surface_scale = 5.5
@@ -390,4 +274,6 @@ light("Softbox",(.05,-.43,.63),14,(.87,.94,1),.72,(.05,0,.1))
 light("Copper edge",(.47,.22,.33),10,(1,.53,.24),.4,(.14,0,.12))
 light("Rear bounce",(-.29,.22,.08),5,(.43,.79,1),.45,(-.1,0,.1))
 review("ArcLance",(.55,-1.47,.59),(.093,0,.072),59,(.085,.111,.133))
-(OUT/"library.json").write_text(json.dumps(dict(materials=specs,placements=placements[:-1]),indent=2))
+(OUT/"library.json").write_text(json.dumps(dict(materials=specs),indent=2))
+
+runpy.run_path(str(ROOT/"ContinuityVault/desert_exchange.py"),run_name="__main__")

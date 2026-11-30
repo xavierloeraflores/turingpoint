@@ -64,6 +64,29 @@ namespace
 		}));
 	}
 
+	void WalkToVaultWaypoint(FAutomationTestBase* Test, ACharacter* Walker, FVector2D Goal)
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, Walker, Goal, Deadline = 0.0]() mutable
+		{
+			const FVector2D Delta = Goal - FVector2D(Walker->GetActorLocation());
+			if (Delta.SizeSquared() < FMath::Square(30.0))
+			{
+				Test->TestTrue(TEXT("Walkthrough waypoint has a walkable floor"), Walker->GetCharacterMovement()->IsMovingOnGround());
+				return true;
+			}
+			if (Deadline == 0.0) Deadline = FPlatformTime::Seconds() + 15.0;
+			if (FPlatformTime::Seconds() > Deadline)
+			{
+				Test->AddError(FString::Printf(TEXT("Blocked walking to %s at %s"), *Goal.ToString(), *Walker->GetActorLocation().ToString()));
+				return true;
+			}
+			const FVector Direction(Delta.GetSafeNormal(), 0.0);
+			Walker->GetController()->SetControlRotation(Direction.Rotation());
+			Walker->AddMovementInput(Direction);
+			return false;
+		}));
+	}
+
 	UWorld* StandaloneWorld()
 	{
 		for (const auto& Context : GEngine->GetWorldContexts())
@@ -110,7 +133,45 @@ bool FTPVaultControlTest::RunTest(const FString& Parameters)
 {
 	auto* World = StandaloneWorld();
 	if (!TestTrue(TEXT("Vault launched directly"), World && World->GetMapName().EndsWith(TEXT("ContinuityVault")))) return false;
-	CheckWalking(this, World);
+	const bool bCapture = FParse::Param(FCommandLine::Get(), TEXT("TPVaultScreenshot"));
+	if (bCapture)
+	{
+		// Allow streamable mips, sky capture and exposure to settle at the arrival.
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(5.f));
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]
+		{
+			FScreenshotRequest::RequestScreenshot(TEXT("ContinuityVault-InGame"), false, false);
+			return true;
+		}));
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.5f));
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, World, bCapture]
+	{
+		CheckWalking(this, World);
+		auto* Controller = World->GetFirstPlayerController();
+		auto* Walker = Controller ? Controller->GetCharacter() : nullptr;
+		if (!Walker) return true;
+		// Use normal character movement along the wash, over the sill and between the racks.
+		WalkToVaultWaypoint(this, Walker, FVector2D(-380, 640));
+		WalkToVaultWaypoint(this, Walker, FVector2D(140, 355));
+		WalkToVaultWaypoint(this, Walker, FVector2D(140, -367));
+		if (bCapture)
+		{
+			ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Controller]
+			{
+				Controller->SetControlRotation(FRotator(-3, -154, 0));
+				return true;
+			}));
+			ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(2.f));
+			ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([]
+			{
+				FScreenshotRequest::RequestScreenshot(TEXT("ContinuityVault-ServerAisle"), false, false);
+				return true;
+			}));
+			ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.5f));
+		}
+		return true;
+	}));
 	return true;
 }
 
