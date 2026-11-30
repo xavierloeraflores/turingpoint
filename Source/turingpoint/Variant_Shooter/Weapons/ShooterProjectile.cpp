@@ -6,7 +6,6 @@
 #include "Variant_Shooter/AI/ShooterNPC.h"
 #include "Components/SphereComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
-#include "GameFramework/Character.h"
 #include "Kismet/GameplayStatics.h"
 #include "GameFramework/DamageType.h"
 #include "GameFramework/Pawn.h"
@@ -164,21 +163,19 @@ void AShooterProjectile::ExplosionCheck(const FVector& ExplosionCenter)
 
 void AShooterProjectile::ProcessHit(AActor* HitActor, UPrimitiveComponent* HitComp, const FVector& HitLocation, const FVector& HitDirection, const FHitResult* DirectHit)
 {
-	// have we hit a character?
-	if (ACharacter* HitCharacter = Cast<ACharacter>(HitActor))
+	if (!HitActor || (GetIsReplicated() && !HasAuthority()))
 	{
-		// ignore the owner of this projectile
-		if (HitCharacter != GetOwner() || bDamageOwner)
+		return;
+	}
+	if (HitActor->IsA<APawn>() && (HitActor != GetOwner() || bDamageOwner))
+	{
+		if (DirectHit)
 		{
-			// apply damage to the character
-			if (DirectHit)
-			{
-				UGameplayStatics::ApplyPointDamage(HitCharacter, HitDamage, HitDirection, *DirectHit, GetInstigatorController(), this, HitDamageType);
-			}
-			else
-			{
-				UGameplayStatics::ApplyDamage(HitCharacter, HitDamage, GetInstigatorController(), this, HitDamageType);
-			}
+			UGameplayStatics::ApplyPointDamage(HitActor, HitDamage, HitDirection, *DirectHit, GetInstigatorController(), this, HitDamageType);
+		}
+		else
+		{
+			UGameplayStatics::ApplyDamage(HitActor, HitDamage, GetInstigatorController(), this, HitDamageType);
 		}
 	}
 
