@@ -88,6 +88,8 @@ private:
 	UPROPERTY() TObjectPtr<UTPGuardianAttributes> Attributes;
 	UPROPERTY(VisibleAnywhere, Category="Guardian") TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY(VisibleAnywhere, Category="Guardian") TObjectPtr<UStaticMeshComponent> ViewWeapon;
+	UPROPERTY(VisibleAnywhere, Category="Guardian") TObjectPtr<USkeletalMeshComponent> TriggerArm;
+	UPROPERTY(VisibleAnywhere, Category="Guardian") TObjectPtr<USkeletalMeshComponent> SupportArm;
 	UPROPERTY(VisibleAnywhere, Category="Guardian") TObjectPtr<UStaticMeshComponent> WorldWeapon;
 	UPROPERTY() TObjectPtr<UStaticMeshComponent> Tracer;
 	UPROPERTY(Transient) TObjectPtr<UInputMappingContext> InputContext;
