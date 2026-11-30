@@ -1,4 +1,5 @@
 #include "World/TPEncounterEnemy.h"
+#include "Enemies/TPEnemyRound.h"
 #include "World/TPActivityDirector.h"
 #include "World/TPGrayboxLayout.h"
 #include "Components/CapsuleComponent.h"
@@ -247,18 +248,7 @@ void ATPEncounterEnemy::ResolveAttack(float Now)
 	{
 		const FVector Start = GetActorLocation()+FVector(0,0,49);
 		const FVector Direction = (AimPoint-Start).GetSafeNormal();
-		FCollisionQueryParams Query(SCENE_QUERY_STAT(TPEnemyShot),false,this);
-		FHitResult Hit;
-		// The windup locks an aim point. Movement or solid cover can avoid the shot.
-		FCollisionObjectQueryParams Solid;
-		Solid.AddObjectTypesToQuery(ECC_WorldStatic);
-		Solid.AddObjectTypesToQuery(ECC_WorldDynamic);
-		Solid.AddObjectTypesToQuery(ECC_Pawn);
-		if (GetWorld()->LineTraceSingleByObjectType(Hit,Start,Start+Direction*(P.Range+75),Solid,Query) &&
-			Director->IsLivePlayer(Cast<APawn>(Hit.GetActor())))
-		{
-			UGameplayStatics::ApplyPointDamage(Hit.GetActor(),P.Damage*DamageScale,Direction,Hit,GetController(),this,nullptr);
-		}
+		ATPEnemyRound::Fire(this, Start, Direction, P.Range + 75.f, P.Damage * DamageScale, Director);
 	}
 	OnRep_Appearance();
 	ForceNetUpdate();

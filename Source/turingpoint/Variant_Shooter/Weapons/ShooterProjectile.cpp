@@ -2,6 +2,8 @@
 
 
 #include "ShooterProjectile.h"
+#include "Enemies/TPEnemyRound.h"
+#include "Variant_Shooter/AI/ShooterNPC.h"
 #include "Components/SphereComponent.h"
 #include "GameFramework/ProjectileMovementComponent.h"
 #include "GameFramework/Character.h"
@@ -44,6 +46,21 @@ void AShooterProjectile::BeginPlay()
 	
 	// ignore the pawn that shot this projectile
 	CollisionComponent->IgnoreActorWhenMoving(GetInstigator(), true);
+
+	if (!bExplodeOnHit && GetInstigator<AShooterNPC>())
+	{
+		CollisionComponent->SetSphereRadius(2.f);
+		TArray<UStaticMeshComponent*> BulletMeshes;
+		GetComponents(BulletMeshes);
+		for (auto* Mesh : BulletMeshes)
+		{
+			Mesh->SetRelativeScale3D(Mesh->GetRelativeScale3D() * .25f);
+		}
+		auto* Tracer = NewObject<UEnemyRoundTracer>(this);
+		Tracer->SetupAttachment(CollisionComponent);
+		Tracer->RegisterComponent();
+		ProjectileMovement->bRotationFollowsVelocity = true;
+	}
 }
 
 void AShooterProjectile::EndPlay(EEndPlayReason::Type EndPlayReason)
@@ -63,6 +80,10 @@ void AShooterProjectile::NotifyHit(class UPrimitiveComponent* MyComp, AActor* Ot
 	}
 
 	bHit = true;
+	if (auto* Tracer = FindComponentByClass<UEnemyRoundTracer>())
+	{
+		Tracer->SetVisibility(false);
+	}
 
 	// disable collision on the projectile
 	CollisionComponent->SetCollisionEnabled(ECollisionEnabled::NoCollision);

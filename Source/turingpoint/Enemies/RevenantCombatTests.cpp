@@ -1,6 +1,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Enemies/RevenantEnemy.h"
+#include "Enemies/TPEnemyRound.h"
+#include "AIController.h"
 #include "Components/BoxComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Engine/DamageEvents.h"
@@ -43,6 +45,52 @@ namespace
 			Fixture.TickTestWorld(1.f / 60.f);
 		}
 	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FEnemyRoundFlightTest, "TuringPoint.Enemies.RoundFlight",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FEnemyRoundFlightTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper Fixture;
+	if (!Fixture.CreateTestWorld(EWorldType::Game)) return false;
+	UWorld* World = Fixture.GetTestWorld();
+	World->GetWorldSettings()->DefaultGameMode = AGameModeBase::StaticClass();
+	AddBlock(World, FVector(0, 0, -25), FVector(2000, 2000, 25));
+	if (!Fixture.BeginPlayInTestWorld()) return false;
+
+	const FVector Origin(0, 0, 100);
+	const FVector TargetPosition(660, 0, 100);
+	auto* Shooter = World->SpawnActor<APawn>(Origin, FRotator::ZeroRotator);
+	auto* AI = World->SpawnActor<AAIController>();
+	AI->Possess(Shooter);
+	auto* Target = World->SpawnActor<ACharacter>(TargetPosition, FRotator::ZeroRotator);
+	World->SpawnActor<APlayerController>()->Possess(Target);
+	auto Fire = [&](float Range)
+	{
+		ATPEnemyRound::Fire(Shooter, Origin, FVector::ForwardVector, Range, 10.f);
+	};
+
+	Fire(1000.f);
+	Advance(Fixture, 5);
+	TestNull(TEXT("Damage waits for the round to arrive"), Target->LastHitBy.Get());
+	Target->SetActorLocation(TargetPosition + FVector(0, 150, 0));
+	Advance(Fixture, 30);
+	TestNull(TEXT("Moving out of the flight path evades the round"), Target->LastHitBy.Get());
+	Target->SetActorLocation(TargetPosition);
+	Fire(1000.f);
+	Advance(Fixture, 4);
+	auto* Wall = AddBlock(World, FVector(350, 0, 100), FVector(2, 100, 100));
+	Advance(Fixture, 30);
+	TestNull(TEXT("Cover added during flight stops the round"), Target->LastHitBy.Get());
+	Wall->Destroy();
+	Fire(500.f);
+	Advance(Fixture, 30);
+	TestNull(TEXT("Round expires at weapon range"), Target->LastHitBy.Get());
+	Fire(1000.f);
+	Advance(Fixture, 30);
+	TestTrue(TEXT("Unobstructed impact credits the firing controller"), Target->LastHitBy.Get() == AI);
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FRevenantCombatTest, "TuringPoint.Enemies.AnimatedCombat",

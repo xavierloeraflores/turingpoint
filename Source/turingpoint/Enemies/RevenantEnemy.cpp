@@ -1,4 +1,5 @@
 #include "Enemies/RevenantEnemy.h"
+#include "Enemies/TPEnemyRound.h"
 #include "AIController.h"
 #include "Animation/AnimSequence.h"
 #include "Components/CapsuleComponent.h"
@@ -371,13 +372,7 @@ void ARevenantEnemy::FireVolley()
 	for (int32 Pellet = 0; Pellet < Loadout->Pellets; ++Pellet)
 	{
 		const FVector Dir = FMath::VRandCone(Aim.GetSafeNormal(), FMath::DegreesToRadians(Loadout->SpreadDegrees));
-		FHitResult Hit;
-		// The Pawn channel includes world cover and the player movement capsule.
-		if (GetWorld()->LineTraceSingleByChannel(Hit, Muzzle, Muzzle + Dir * (Loadout->AttackRange + 100.f), ECC_Pawn, Query)
-			&& IsLivePlayer(Cast<APawn>(Hit.GetActor())))
-		{
-			UGameplayStatics::ApplyPointDamage(Hit.GetActor(), Loadout->Damage, Dir, Hit, GetController(), this, nullptr);
-		}
+		ATPEnemyRound::Fire(this, Muzzle, Dir, Loadout->AttackRange + 100.f, Loadout->Damage);
 	}
 }
 
