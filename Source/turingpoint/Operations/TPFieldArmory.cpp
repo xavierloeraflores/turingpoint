@@ -5,7 +5,8 @@
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/Viewport.h"
-#include "Animation/AnimationAsset.h"
+#include "Animation/AnimSequence.h"
+#include "Components/PointLightComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Widgets/Layout/SScaleBox.h"
@@ -19,8 +20,9 @@ namespace
 	class SModelPlate : public SCompoundWidget
 	{
 	public:
-		SLATE_BEGIN_ARGS(SModelPlate) : _Body(nullptr), _Weapon(nullptr) {}
+		SLATE_BEGIN_ARGS(SModelPlate) : _Body(nullptr), _Idle(nullptr), _Weapon(nullptr) {}
 			SLATE_ARGUMENT(USkeletalMeshComponent*, Body)
+			SLATE_ARGUMENT(UAnimSequence*, Idle)
 			SLATE_ARGUMENT(const FTPWeaponPresentation*, Weapon)
 		SLATE_END_ARGS()
 
@@ -44,8 +46,7 @@ namespace
 				Actor->SetRootComponent(Mesh);
 				Mesh->RegisterComponent();
 				Mesh->SetWorldRotation(FRotator(0, -90, 0));
-				if (Args._Weapon && Args._Weapon->Idle)
-					Mesh->PlayAnimation(Args._Weapon->Idle, true);
+				if (Args._Idle) Mesh->PlayAnimation(Args._Idle, true);
 				const auto Bounds = Mesh->Bounds;
 				const FVector Target = Bounds.Origin + FVector::UpVector * Bounds.BoxExtent.Z * .40;
 				const FVector Camera = Target + FVector(.92, .38, .03) * Bounds.BoxExtent.Z * .94;
@@ -61,10 +62,22 @@ namespace
 				Mesh->SetWorldRotation(Args._Weapon->ModelRotation);
 				Mesh->SetWorldScale3D(Args._Weapon->ModelScale);
 				const auto Bounds = Mesh->Bounds;
-				const double Distance = Bounds.BoxExtent.Y + FMath::Max(Bounds.BoxExtent.X, 2.15 * Bounds.BoxExtent.Z) * 1.13;
+				const double Distance = Bounds.BoxExtent.Y + FMath::Max(Bounds.BoxExtent.X, 2.15 * Bounds.BoxExtent.Z) * .63;
 				const FVector Camera = Bounds.Origin + FVector(.025, -1, .075) * Distance;
 				Viewport->SetViewLocation(Camera);
 				Viewport->SetViewRotation((Bounds.Origin - Camera).Rotation());
+			}
+			if (Actor && Actor->GetRootComponent())
+			{
+				// A broad camera-side fill keeps metallic surfaces legible opposite the studio key.
+				auto* Light = NewObject<UPointLightComponent>(Actor);
+				Light->SetMobility(EComponentMobility::Movable);
+				Light->SetUseInverseSquaredFalloff(false);
+				Light->SetIntensity(3.f);
+				Light->SetAttenuationRadius(650.f);
+				Light->SetCastShadows(false);
+				Light->RegisterComponent();
+				Light->SetWorldLocation(Viewport->GetViewLocation() + FVector(15, 10, 50));
 			}
 			ChildSlot[ Fill(Background, SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
 				[ SNew(SBox).WidthOverride(bPortrait ? 360 : 560).HeightOverride(bPortrait ? 348 : 258)
@@ -132,6 +145,8 @@ void STPFieldMenu::Armory()
 	if (bWeaponDetails)
 	{
 		Heading->SetText(FText::FromString(WeaponName));
+		Body->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0, 0, 0, 10)[
+			Control(TEXT("return"), TEXT("Back to armory"), [this] { bWeaponDetails = false; Rebuild(true); }) ];
 		auto Stats = SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[ Caption(TEXT("Stats")) ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 12)[ Primary ]
@@ -147,13 +162,12 @@ void STPFieldMenu::Armory()
 			+ SVerticalBox::Slot().AutoHeight()[ Model ] ];
 		Row->AddSlot().FillWidth(1)[ Stats ];
 		Body->AddSlot().AutoHeight()[ Row ];
-		Action(TEXT("return"), TEXT("Back to armory"), [this] { bWeaponDetails = false; Rebuild(true); });
 		return;
 	}
 
 	const auto State = Guardian->GetGuardianHUDState();
 	auto Portrait = SNew(SVerticalBox)
-		+ SVerticalBox::Slot().FillHeight(1)[ SNew(SModelPlate).Body(Guardian->GetMesh()).Weapon(&Weapon->Presentation) ]
+		+ SVerticalBox::Slot().FillHeight(1)[ SNew(SModelPlate).Body(Guardian->GetMesh()).Idle(Guardian->GetPortraitIdle()) ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(14, 0)[ Rule() ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(14, 12)[ Caption(TEXT("FRAME   /   ") + Name(State.ClassId), Stock) ];
 	Row->AddSlot().FillWidth(.33f)[ Fill(Charcoal, Portrait) ];

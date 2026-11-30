@@ -8,6 +8,9 @@
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
+#include "Engine/GameViewportClient.h"
+#include "GameFramework/Character.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/NetConnection.h"
 #include "Engine/NetDriver.h"
@@ -40,6 +43,82 @@ namespace
 		FSlateApplication::Get().ProcessKeyUpEvent(Event);
 	}
 
+	void CheckWalking(FAutomationTestBase* Test, UWorld* World)
+	{
+		APlayerController* PC = World->GetFirstPlayerController();
+		ACharacter* Pawn = PC ? PC->GetCharacter() : nullptr;
+		UGameViewportClient* Viewport = World->GetGameViewport();
+		if (!Test->TestNotNull(TEXT("Possessed walking character"), Pawn) ||
+			!Test->TestNotNull(TEXT("Game viewport"), Viewport)) return;
+		Test->TestTrue(TEXT("Character owns the camera"), PC->GetViewTarget() == Pawn);
+		Test->TestTrue(TEXT("Character stands on a walkable floor"), Pawn->GetCharacterMovement()->IsMovingOnGround());
+		Test->TestFalse(TEXT("Viewport accepts gameplay input"), Viewport->IgnoreInput());
+		const FVector Start = Pawn->GetActorLocation();
+		const FVector Forward = Pawn->GetActorForwardVector();
+		const TWeakObjectPtr<ACharacter> Walker = Pawn;
+		auto Key = [Viewport](EInputEvent Event)
+		{
+			Viewport->InputKey(FInputKeyEventArgs(Viewport->Viewport, FInputDeviceId::CreateFromInternalId(0),
+				EKeys::W, Event, FPlatformTime::Cycles64()));
+		};
+		Key(IE_Pressed);
+		ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.5f));
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Test, Walker, Key, Start, Forward]
+		{
+			Key(IE_Released);
+			Test->TestTrue(TEXT("W moves the character forward"), Walker.IsValid() && FVector::DotProduct(Walker->GetActorLocation() - Start, Forward) > 10);
+			return true;
+		}));
+	}
+
+	UWorld* StandaloneWorld()
+	{
+		for (const auto& Context : GEngine->GetWorldContexts())
+			if (Context.WorldType == EWorldType::Game && Context.World() && Context.World()->GetNetMode() == NM_Standalone)
+				return Context.World();
+		return nullptr;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTPTravelControlTest, "TuringPoint.Expedition.TravelControl",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FTPTravelControlTest::RunTest(const FString& Parameters)
+{
+	UWorld* World = StandaloneWorld();
+	auto* PC = World ? World->GetFirstPlayerController<ATPExpeditionController>() : nullptr;
+	if (!TestNotNull(TEXT("Solo expedition controller"), PC)) return false;
+	UGameInstance* Game = World->GetGameInstance();
+	PC->ToggleDirector();
+	TestTrue(TEXT("Director takes viewport input before travel"), World->GetGameViewport()->IgnoreInput());
+	PC->ServerLaunch(TEXT("Story"), 1);
+	const double Deadline = FPlatformTime::Seconds() + 30;
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Game, Deadline]
+	{
+		auto* Destination = Game->GetWorld();
+		auto* Controller = Destination ? Destination->GetFirstPlayerController<ATPExpeditionController>() : nullptr;
+		if (Controller && Controller->GetDirector() && Controller->GetDirector()->ActivityId == TEXT("Story") &&
+			Controller->GetCharacter() && Controller->GetCharacter()->GetCharacterMovement()->IsMovingOnGround())
+		{
+			CheckWalking(this, Destination);
+			return true;
+		}
+		if (FPlatformTime::Seconds() < Deadline) return false;
+		AddError(TEXT("Timed out travelling from the director to Story"));
+		return true;
+	}));
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTPVaultControlTest, "TuringPoint.Benchmarks.VaultControl",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FTPVaultControlTest::RunTest(const FString& Parameters)
+{
+	auto* World = StandaloneWorld();
+	if (!TestTrue(TEXT("Vault launched directly"), World && World->GetMapName().EndsWith(TEXT("ContinuityVault")))) return false;
+	CheckWalking(this, World);
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTPFieldInputTest, "TuringPoint.Expedition.FieldDirector",
@@ -82,9 +161,13 @@ bool FTPFieldInputTest::RunTest(const FString& Parameters)
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Controller, Field, bCapture]
 	{
 		if (!TestTrue(TEXT("Local player owns Slate focus"), Controller->GetLocalPlayer()->GetSlateUser().IsValid())) return true;
-		Press(Controller, EKeys::Gamepad_DPad_Down);
-		Press(Controller, EKeys::Gamepad_DPad_Down);
-		Press(Controller, EKeys::Gamepad_DPad_Down);
+		const auto User = Controller->GetLocalPlayer()->GetSlateUser();
+		for (int32 Step = 0; Step < 6; ++Step)
+		{
+			auto Focus = FSlateApplication::Get().GetUserFocusedWidget(User->GetUserIndex());
+			if (Focus && HasVisibleLabel(Focus.ToSharedRef(), TEXT("Inspect weapon"))) break;
+			Press(Controller, EKeys::Gamepad_DPad_Down);
+		}
 		Press(Controller, EKeys::Gamepad_FaceButton_Bottom);
 		TestTrue(TEXT("Inspection opens weapon details"), HasVisibleLabel(Field->TakeWidget(), TEXT("WEAPON DETAILS")));
 		if (bCapture) FScreenshotRequest::RequestScreenshot(TEXT("ExpeditionWeaponDetails"), true, false);

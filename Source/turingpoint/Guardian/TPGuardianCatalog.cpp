@@ -26,6 +26,7 @@ namespace
 
 void ATPGuardianCharacter::BuildCatalog()
 {
+	PortraitIdle = TemplateAsset<UAnimSequence>(TEXT("/Game/Characters/Mannequins/Anims/Unarmed/MM_Idle"));
 	auto& Warden = Classes.AddDefaulted_GetRef();
 	Warden.Id = TEXT("Warden");
 	Warden.Health = 115.f;

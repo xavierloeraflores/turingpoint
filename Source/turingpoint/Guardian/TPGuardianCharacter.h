@@ -9,6 +9,7 @@
 #include "TPGuardianCharacter.generated.h"
 
 class ATPGuardianCharacter;
+class UAnimSequence;
 class UAbilitySystemComponent;
 class UCameraComponent;
 class UEnhancedInputLocalPlayerSubsystem;
@@ -55,6 +56,7 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Guardian|Animation") void PlayInteraction();
 	UPROPERTY(BlueprintAssignable, Category="Guardian") FTPGuardianDowned OnGuardianDowned;
 
+	UAnimSequence* GetPortraitIdle() const { return PortraitIdle; }
 	const FTPWeaponDefinition* FindWeapon(FName Id) const;
 
 	int32 MagazineCapacity(const FTPWeaponSlot& Slot, const FTPWeaponDefinition& Def) const;
@@ -88,6 +90,7 @@ protected:
 
 private:
 	friend class FTPGuardianNetworkTest;
+	UPROPERTY() TObjectPtr<UAnimSequence> PortraitIdle;
 	UPROPERTY(VisibleAnywhere, Category="Guardian") TObjectPtr<UAbilitySystemComponent> Abilities;
 	UPROPERTY() TObjectPtr<UTPGuardianAttributes> Attributes;
 	UPROPERTY(VisibleAnywhere, Category="Guardian") TObjectPtr<UCameraComponent> Camera;

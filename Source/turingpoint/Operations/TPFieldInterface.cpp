@@ -115,8 +115,8 @@ void UTPFieldInterface::NativeTick(const FGeometry& Geometry, float DeltaTime)
 
 	const auto Size = Geometry.GetLocalSize();
 	// Keep the director usable in narrow split-screen views; the body scrolls independently.
-	const float WidthLimit = FMath::Max(.25f, static_cast<float>(Size.X / (bMenuOpen ? 1100.f : 620.f)));
-	const float HeightLimit = FMath::Max(.5f, static_cast<float>(Size.Y / 430.f));
+	const float WidthLimit = FMath::Max(.25f, static_cast<float>(Size.X / (bMenuOpen ? 1440.f : 620.f)));
+	const float HeightLimit = FMath::Max(.25f, static_cast<float>(Size.Y / (bMenuOpen ? 800.f : 430.f)));
 	Scaler->SetDPIScale(FMath::Min3(PC->InterfaceScale, WidthLimit, HeightLimit));
 	auto* State = PC->GetExpeditionState();
 	auto* Progression = State ? State->Progression.Get() : nullptr;
