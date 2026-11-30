@@ -103,8 +103,14 @@ namespace
 	}
 }
 
-IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTPTravelControlTest, "TuringPoint.Expedition.TravelControl",
+IMPLEMENT_COMPLEX_AUTOMATION_TEST(FTPTravelControlTest, "TuringPoint.Expedition.TravelControl",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+void FTPTravelControlTest::GetTests(TArray<FString>& Names, TArray<FString>& Commands) const
+{
+	Names = {TEXT("Story"), TEXT("Survival")};
+	Commands = Names;
+}
 
 bool FTPTravelControlTest::RunTest(const FString& Parameters)
 {
@@ -114,20 +120,21 @@ bool FTPTravelControlTest::RunTest(const FString& Parameters)
 	UGameInstance* Game = World->GetGameInstance();
 	PC->ToggleDirector();
 	TestTrue(TEXT("Director takes viewport input before travel"), World->GetGameViewport()->IgnoreInput());
-	PC->ServerLaunch(TEXT("Story"), 1);
+	const FName Activity(*Parameters);
+	PC->ServerLaunch(Activity, 1);
 	const double Deadline = FPlatformTime::Seconds() + 30;
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Game, Deadline]
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Game, Deadline, Activity]
 	{
 		auto* Destination = Game->GetWorld();
 		auto* Controller = Destination ? Destination->GetFirstPlayerController<ATPExpeditionController>() : nullptr;
-		if (Controller && Controller->GetDirector() && Controller->GetDirector()->ActivityId == TEXT("Story") &&
+		if (Controller && Controller->GetDirector() && Controller->GetDirector()->ActivityId == Activity &&
 			Controller->GetCharacter() && Controller->GetCharacter()->GetCharacterMovement()->IsMovingOnGround())
 		{
 			CheckWalking(this, Destination);
 			return true;
 		}
 		if (FPlatformTime::Seconds() < Deadline) return false;
-		AddError(TEXT("Timed out travelling from the director to Story"));
+		AddError(FString::Printf(TEXT("Timed out travelling from the director to %s"), *Activity.ToString()));
 		return true;
 	}));
 	return true;
