@@ -1,5 +1,6 @@
 """Bake tileable PBR detail and synthesize the two original Arc Lance cues."""
 from pathlib import Path
+import runpy
 import wave
 
 import numpy as np
@@ -65,3 +66,5 @@ for charging, name in [(True, "SW_ArcCharge"), (False, "SW_ArcDischarge")]:
     with wave.open(str(audio / (name + ".wav")), "wb") as out:
         out.setparams((1, 2, rate, 0, "NONE", "not compressed"))
         out.writeframes(np.int16(samples * (27000 / np.max(abs(samples)))).tobytes())
+
+runpy.run_path(str(ROOT/"ContinuityVault/surfaces.py"),run_name="__main__")

@@ -3,6 +3,7 @@ Build/*/FileOpenOrder/*.log
 DerivedDataCache
 Intermediate
 Saved
+__pycache__/
 .vscode
 .vs
 *.VC.db

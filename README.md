@@ -50,15 +50,25 @@ The included online subsystem uses LAN discovery. The default server profile bac
 
 ## Visual and weapon benchmarks
 
-Playable destinations use primitive geometry. To review **Continuity Vault**, open `/Game/Benchmarks/ContinuityVault/ContinuityVault` in the editor and press Play. Walk with WASD and look with the mouse. The placed Vault review camera is available for the original framing. You can also launch the staged map directly.
+Playable destinations use primitive geometry. To visit **DC-07 Desert Data Center**, open the Continuity Vault benchmark at `/Game/Benchmarks/ContinuityVault/ContinuityVault` in the editor and press Play. Walk with WASD and look with the mouse. From the service yard, follow the drainage wash to the sand ramp through the broken wall. The first rack aisle is accessible on foot. You can also launch the staged map directly.
 
 ```powershell
 & '.\Saved\StagedBuilds\Windows\turingpoint.exe' '/Game/Benchmarks/ContinuityVault/ContinuityVault'
 ```
 
-The **Arc Lance** occupies the third weapon slot. Equip it in Transit Exchange to inspect the animated field discharge, handling and recharge audio. The Pulse Carbine and Scattercaster use placeholder assets. Detailed playable environments and further production weapons each require explicit approval of the corresponding benchmark. [Vault in the packaged game](Art/Source/ContinuityVault/ContinuityVault-InGame.png) · [Arc Lance in first person](Art/Source/ArcLance/ArcLance-InGame.png) · [Arc Lance side view](Art/Source/ArcLance/ArcLance.jpg)
+[DC-07 service yard](Art/Source/ContinuityVault/ContinuityVault-InGame.png) · [Inside the server aisle](Art/Source/ContinuityVault/ContinuityVault-ServerAisle.png)
+
+The **Arc Lance** occupies the third weapon slot. Equip it in Transit Exchange to inspect the animated field discharge, handling and recharge audio. The Pulse Carbine and Scattercaster use placeholder assets. Detailed playable environments and further production weapons each require explicit approval of the corresponding benchmark. [Arc Lance in first person](Art/Source/ArcLance/ArcLance-InGame.png) · [Arc Lance side view](Art/Source/ArcLance/ArcLance.jpg)
 
 Source scenes, review renders, 1K PBR textures and original audio live in `Art/Source`. Unreal assets live in `Content/Benchmarks`. To rebuild the libraries, run `Art/Source/surfaces_and_sound.py` with Python, NumPy and Pillow, run Blender in background mode with `--python Art/Source/benchmarks.py`, then run the editor's PythonScript commandlet with `Tools/Art/import_benchmarks.py`. Enable PythonScriptPlugin and EditorScriptingUtilities and set `Interchange.FeatureFlags.Import.FBX=0` for the legacy FBX import options used by the script.
+
+To rebuild DC-07 on its own, build the editor target first, then run these commands from the project directory with Blender 5.3 on your path. The surface bake writes to `Saved/ArtExchange/DC07`. The Blender scene includes the packed textures.
+
+```powershell
+python Art/Source/ContinuityVault/surfaces.py
+blender --background --python-exit-code 1 --python Art/Source/ContinuityVault/desert_exchange.py -- --render-review
+& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project /Engine/Maps/Entry -run=PythonScript "-script=$((Resolve-Path Tools/Art/import_dc07.py).Path)" '-EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities' '-ini:Engine:[ConsoleVariables]:Interchange.FeatureFlags.Import.FBX=0' -unattended -NullRHI
+```
 
 ## Verification
 
@@ -70,7 +80,7 @@ Run the `TuringPoint` group in Unreal's Session Frontend automation panel, or ru
 
 To exercise the director in a rendered viewport, launch the default map with `-game -unattended "-ExecCmds=Automation RunTests TuringPoint.Expedition.FieldDirector" "-TestExit=Automation Test Queue Empty"`. Add `-TPFieldScreenshots` to save the HUD and director under `Saved/Screenshots`. From a solo client, `-TPDiscoveryPort=<game port>` also tests discovery of a dedicated test hub and reconnects after launching Last Dispatch. Give the client and server the same test beacon port with `-ini:Engine:[LANSession]:LanAnnouncePort=18794`.
 
-To check player control, run `TuringPoint.Expedition.TravelControl` in a standalone Transit game and `TuringPoint.Benchmarks.VaultControl` in a standalone Continuity Vault game. Both tests send movement input through the game viewport.
+To check player control, run `TuringPoint.Expedition.TravelControl` in a standalone Transit game and `TuringPoint.Benchmarks.VaultControl` in a standalone Continuity Vault game. Both tests send movement input through the game viewport. The Vault test also walks the character through the breach and into the rack aisle. Add `-TPVaultScreenshot` to capture both views.
 
 To verify benchmark scale, LODs, materials, review lighting and separation from the playable map, run the asset check.
 
