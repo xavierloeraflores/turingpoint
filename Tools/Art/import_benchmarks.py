@@ -202,7 +202,10 @@ if assets.does_asset_exist(map_path):
 elif not levels.new_level(map_path, is_partitioned_world=False):
     raise RuntimeError("Could not create the visual benchmark map")
 world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
-world.get_world_settings().set_editor_property("default_game_mode",ue.GameModeBase)
+walkthrough_mode = ue.load_class(None, "/Game/FirstPerson/Blueprints/BP_FirstPersonGameMode.BP_FirstPersonGameMode_C")
+if not walkthrough_mode:
+    raise RuntimeError("Missing first-person game mode for the Vault")
+world.get_world_settings().set_editor_property("default_game_mode", walkthrough_mode)
 for item in library["placements"]:
     x,y,z = item["pos"]
     actor = actors.spawn_actor_from_class(ue.StaticMeshActor, ue.Vector(x*100,-y*100,z*100),
@@ -252,14 +255,14 @@ for prop, value in (("auto_exposure_min_brightness", 3.0), ("auto_exposure_max_b
     settings.set_editor_property("override_"+prop, True)
     settings.set_editor_property(prop, value)
 volume.set_editor_property("settings", settings)
-start = actors.spawn_actor_from_class(ue.PlayerStart,ue.Vector(-995,191,157),rotation)
+start = actors.spawn_actor_from_class(ue.PlayerStart,ue.Vector(-700,100,115),rotation)
 start.tags = ["BenchmarkGenerated"]
 start.set_actor_label("Review arrival")
 camera = actors.spawn_actor_from_class(ue.CameraActor,origin,rotation)
 camera.tags = ["BenchmarkGenerated"]
 camera.set_actor_label("Vault review camera")
 camera.camera_component.set_field_of_view(72)
-camera.set_editor_property("auto_activate_for_player",ue.AutoReceiveInput.PLAYER0)
+camera.set_editor_property("auto_activate_for_player",ue.AutoReceiveInput.DISABLED)
 ue.get_editor_subsystem(ue.UnrealEditorSubsystem).set_level_viewport_camera_info(origin,rotation)
 if not levels.save_current_level():
     raise RuntimeError("Could not save the benchmark map")

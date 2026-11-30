@@ -4,6 +4,7 @@
 #include "Progression/TPProgressionComponent.h"
 #include "World/TPActivityDirector.h"
 #include "Camera/CameraActor.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/NetConnection.h"
@@ -82,6 +83,9 @@ void ATPExpeditionController::BeginPlay()
 	if (auto* Guardian = Cast<ATPGuardianCharacter>(GetPawn())) Guardian->SetBaseFOV(BaseFOV);
 	if (GetLocalPlayer() && GetLocalPlayer()->ViewportClient)
 	{
+		// Travel replaces the controller, but the viewport can still be in the old director's UI-only mode.
+		bShowMouseCursor = false;
+		UWidgetBlueprintLibrary::SetInputMode_GameOnly(this, true);
 		Interface = CreateWidget<UTPFieldInterface>(this, UTPFieldInterface::StaticClass());
 		if (Interface) Interface->AddToPlayerScreen();
 	}

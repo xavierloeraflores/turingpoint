@@ -50,7 +50,7 @@ The included online subsystem uses LAN discovery. The default server profile bac
 
 ## Visual and weapon benchmarks
 
-Playable destinations use primitive geometry. To review **Continuity Vault**, open `/Game/Benchmarks/ContinuityVault/ContinuityVault` in the editor and press Play, or launch the staged review map directly.
+Playable destinations use primitive geometry. To review **Continuity Vault**, open `/Game/Benchmarks/ContinuityVault/ContinuityVault` in the editor and press Play. Walk with WASD and look with the mouse. The placed Vault review camera is available for the original framing. You can also launch the staged map directly.
 
 ```powershell
 & '.\Saved\StagedBuilds\Windows\turingpoint.exe' '/Game/Benchmarks/ContinuityVault/ContinuityVault'
@@ -69,6 +69,8 @@ Run the `TuringPoint` group in Unreal's Session Frontend automation panel, or ru
 ```
 
 To exercise the director in a rendered viewport, launch the default map with `-game -unattended "-ExecCmds=Automation RunTests TuringPoint.Expedition.FieldDirector" "-TestExit=Automation Test Queue Empty"`. Add `-TPFieldScreenshots` to save the HUD and director under `Saved/Screenshots`. From a solo client, `-TPDiscoveryPort=<game port>` also tests discovery of a dedicated test hub and reconnects after launching Last Dispatch. Give the client and server the same test beacon port with `-ini:Engine:[LANSession]:LanAnnouncePort=18794`.
+
+To check player control, run `TuringPoint.Expedition.TravelControl` in a standalone Transit game and `TuringPoint.Benchmarks.VaultControl` in a standalone Continuity Vault game. Both tests send movement input through the game viewport.
 
 To verify benchmark scale, LODs, materials, review lighting and separation from the playable map, run the asset check.
 

@@ -13,7 +13,11 @@ placed = actors.get_all_level_actors()
 generated = [actor for actor in placed if actor.actor_has_tag("BenchmarkGenerated")]
 models = [actor.static_mesh_component.static_mesh for actor in placed if isinstance(actor, ue.StaticMeshActor)]
 assert len(models) > 50 and all(mesh and mesh.get_path_name().startswith(vault + "/") for mesh in models)
-assert sum(isinstance(actor, ue.CameraActor) for actor in generated) == 1
+camera, = [actor for actor in generated if isinstance(actor, ue.CameraActor)]
+assert camera.get_editor_property("auto_activate_for_player") == ue.AutoReceiveInput.DISABLED
+world = ue.get_editor_subsystem(ue.UnrealEditorSubsystem).get_editor_world()
+assert world.get_world_settings().get_editor_property("default_game_mode") == ue.load_class(
+    None, "/Game/FirstPerson/Blueprints/BP_FirstPersonGameMode.BP_FirstPersonGameMode_C")
 assert sum(isinstance(actor, ue.PointLight) for actor in generated) == 5
 assert sum(isinstance(actor, ue.RectLight) for actor in generated) == 2
 assert any(isinstance(actor, ue.PlayerStart) for actor in generated)
