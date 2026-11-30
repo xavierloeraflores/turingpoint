@@ -19,6 +19,27 @@ void ATPGuardianCharacter::OnRep_Weapon()
 	ViewWeapon->SetRelativeScale3D(Style.ModelScale);
 	WorldWeapon->SetRelativeScale3D(Style.ModelScale);
 	WorldWeapon->SetRelativeRotation(FRotator(0.f, 90.f, -90.f).Quaternion() * Style.ModelRotation.Quaternion());
+	if (GetNetMode() != NM_DedicatedServer && Style.Idle)
+	{
+		// Quinn faces +Y in mesh space. Keep the authored finger curl and place
+		// the center of each grasp on its contact point before weapon handling runs.
+		const FQuat ViewToModel = Style.ModelRotation.Quaternion().Inverse();
+		auto FitArm = [&](USkeletalMeshComponent* Arm, FName Knuckle, FName Thumb, const FVector& Grip, float ArmPitch)
+		{
+			Arm->SetAnimation(Style.Idle);
+			Arm->SetPosition(0.f, false);
+			Arm->TickAnimation(0.f, false);
+			Arm->RefreshBoneTransforms();
+			const FVector Palm = (Arm->GetSocketTransform(Knuckle, RTS_Component).GetLocation()
+				+ Arm->GetSocketTransform(Thumb, RTS_Component).GetLocation()) * .5f;
+			// Lower the elbow around the grip so the shoulder stays outside the camera frame.
+			const FQuat ArmRotation = ViewToModel * FRotator(ArmPitch, 0, 0).Quaternion() * FRotator(0, -90, 0).Quaternion();
+			Arm->SetRelativeLocationAndRotation(Grip - ArmRotation.RotateVector(Palm), ArmRotation);
+			Arm->SetComponentTickEnabled(false);
+		};
+		FitArm(TriggerArm, TEXT("middle_01_r"), TEXT("thumb_03_r"), Style.TriggerGrip, 18.f);
+		FitArm(SupportArm, TEXT("middle_01_l"), TEXT("thumb_03_l"), Style.SupportGrip, 38.f);
+	}
 	PlayingLocomotion.Reset();
 }
 

@@ -61,6 +61,9 @@ struct FTPWeaponPresentation
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRotator ModelRotation = FRotator::ZeroRotator;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector HipOffset = FVector(25, 17, -18);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector AimedOffset = FVector(20, 0, -9);
+	// Palm contact points in the static weapon mesh's local space (cm).
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector TriggerGrip = FVector::ZeroVector;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector SupportGrip = FVector(0, 30, 4);
 	// Additive first-person handling over normalized reload time, in cm and roll/pitch/yaw degrees.
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRuntimeVectorCurve ReloadTranslation;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRuntimeVectorCurve ReloadEuler;

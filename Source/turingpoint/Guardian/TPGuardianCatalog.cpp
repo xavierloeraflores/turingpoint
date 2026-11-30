@@ -55,8 +55,10 @@ void ATPGuardianCharacter::BuildCatalog()
 	Rifle.Model = TemplateAsset<UStaticMesh>(TEXT("/Game/Weapons/Rifle/Meshes/SM_Rifle"));
 	// The template models point along +Y. The camera and generated benchmark point along +X.
 	Rifle.ModelRotation = FRotator(0.f, -90.f, 0.f);
-	Rifle.HipOffset = FVector(41.f, 14.f, -27.f);
+	Rifle.HipOffset = FVector(48.f, 17.f, -20.f);
 	Rifle.AimedOffset = FVector(46.f, 0.f, -19.5f);
+	Rifle.TriggerGrip = FVector(0, -1, -1);
+	Rifle.SupportGrip = FVector(0, 26, 4);
 	Rifle.Idle = TemplateAsset<UAnimSequence>(TEXT("/Game/Characters/Mannequins/Anims/Rifle/MF_Rifle_Idle_ADS"));
 	Rifle.Walk = TemplateAsset<UAnimSequence>(TEXT("/Game/Characters/Mannequins/Anims/Rifle/Walk/MF_Rifle_Walk_Fwd"));
 	Rifle.Run = TemplateAsset<UAnimSequence>(TEXT("/Game/Characters/Mannequins/Anims/Rifle/Jog/MF_Rifle_Jog_Fwd"));
@@ -79,8 +81,10 @@ void ATPGuardianCharacter::BuildCatalog()
 	Scatter.Mode = ETPShotMode::ScatterTrace;
 	Scatter.Presentation = Rifle;
 	Scatter.Presentation.Model = TemplateAsset<UStaticMesh>(TEXT("/Game/Weapons/GrenadeLauncher/Meshes/SM_GrenadeLauncher"));
-	Scatter.Presentation.HipOffset = FVector(49.f, 18.f, -33.f);
+	Scatter.Presentation.HipOffset = FVector(55.f, 19.f, -23.f);
 	Scatter.Presentation.AimedOffset = FVector(52.f, 0.f, -27.f);
+	Scatter.Presentation.TriggerGrip = FVector(0, -2, -3);
+	Scatter.Presentation.SupportGrip = FVector(0, 24, 4);
 	Scatter.Pellets = 7;
 	Scatter.Capacity = 6;
 	Scatter.StartingReserve = 42;
@@ -100,12 +104,17 @@ void ATPGuardianCharacter::BuildCatalog()
 	if (auto* Model = BenchmarkAsset<UStaticMesh>(TEXT("/Game/Benchmarks/ArcLance/SM_ArcLance")))
 	{
 		Lance.Presentation.Model = Model;
+		Lance.Presentation.TriggerGrip = FVector(-7, 0, -3);
+		Lance.Presentation.SupportGrip = FVector(17, 0, 7);
 		Lance.Presentation.ModelRotation = FRotator::ZeroRotator;
-		Lance.Presentation.HipOffset = FVector(57.f, 19.f, -34.f);
+		Lance.Presentation.HipOffset = FVector(63.f, 20.f, -24.f);
 		Lance.Presentation.AimedOffset = FVector(55.f, 0.f, -28.f);
 	}
 	else
 	{
+		Lance.Presentation.TriggerGrip = FVector(0, 0, 0);
+		Lance.Presentation.SupportGrip = FVector(2, 0, -1);
+		Lance.Presentation.Idle = TemplateAsset<UAnimSequence>(TEXT("/Game/Characters/Mannequins/Anims/Pistol/MF_Pistol_Idle_ADS"));
 		Lance.Presentation.Model = TemplateAsset<UStaticMesh>(TEXT("/Game/Weapons/Pistol/Meshes/SM_Pistol"));
 	}
 	if (auto* Sound = BenchmarkAsset<USoundBase>(TEXT("/Game/Benchmarks/ArcLance/SW_ArcDischarge")))

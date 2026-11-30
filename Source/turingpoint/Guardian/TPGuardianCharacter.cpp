@@ -43,6 +43,21 @@ ATPGuardianCharacter::ATPGuardianCharacter()
 	ViewWeapon->SetOnlyOwnerSee(true);
 	ViewWeapon->SetCastShadow(false);
 	ViewWeapon->SetRelativeLocation(FVector(25.f, 17.f, -18.f));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> RightArm(TEXT("/Game/FirstPerson/Meshes/SKM_Quinn_Arm_R"));
+	static ConstructorHelpers::FObjectFinder<USkeletalMesh> LeftArm(TEXT("/Game/FirstPerson/Meshes/SKM_Quinn_Arm_L"));
+	TriggerArm = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("TriggerArm"));
+	SupportArm = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("SupportArm"));
+	TriggerArm->SetSkeletalMesh(RightArm.Object);
+	SupportArm->SetSkeletalMesh(LeftArm.Object);
+	for (USkeletalMeshComponent* Arm : {TriggerArm.Get(), SupportArm.Get()})
+	{
+		Arm->SetupAttachment(ViewWeapon);
+		Arm->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+		Arm->SetOnlyOwnerSee(true);
+		Arm->SetCastShadow(false);
+		Arm->SetCollisionProfileName(TEXT("NoCollision"));
+		Arm->SetGenerateOverlapEvents(false);
+	}
 	WorldWeapon = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("EquippedWeapon"));
 	WorldWeapon->SetupAttachment(GetMesh(), TEXT("hand_r"));
 	WorldWeapon->SetOwnerNoSee(true);
@@ -276,7 +291,7 @@ void ATPGuardianCharacter::OnRep_Downed()
 	if (!bDowned) return;
 	GetCharacterMovement()->DisableMovement();
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	ViewWeapon->SetVisibility(false);
+	ViewWeapon->SetVisibility(false, true);
 	WorldWeapon->SetVisibility(false);
 	GetMesh()->SetRelativeRotation(FRotator(0.f, -90.f, -75.f));
 }

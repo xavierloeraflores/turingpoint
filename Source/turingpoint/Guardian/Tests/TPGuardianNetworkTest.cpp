@@ -2,8 +2,10 @@
 
 #include "Guardian/TPGuardianCharacter.h"
 #include "Guardian/TPFluxProjectile.h"
+#include "Animation/AnimSingleNodeInstance.h"
 #include "Camera/CameraComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Engine/DamageEvents.h"
 #include "Engine/StaticMesh.h"
@@ -57,6 +59,22 @@ bool FTPGuardianNetworkTest::RunTest(const FString& Parameters)
 	Worlds.TickAll();
 	TestEqual(TEXT("Local FOV setting reaches the camera"), Owner->Camera->FieldOfView, 105.f);
 
+	auto CheckGrips = [&]
+	{
+		const auto& Style = Owner->FindWeapon(Owner->EquippedWeapon)->Presentation;
+		auto CheckArm = [&](USkeletalMeshComponent* Arm, FName Knuckle, FName Thumb, const FVector& Grip)
+		{
+			TestNotNull(TEXT("First-person arm has a skinned mesh"), Arm->GetSkeletalMeshAsset());
+			TestTrue(TEXT("Only the owner sees the first-person arm"), Arm->bOnlyOwnerSee && Arm->IsVisible());
+			TestTrue(TEXT("Fingers use the equipped grasp pose"), Arm->GetSingleNodeInstance() && Arm->GetSingleNodeInstance()->GetCurrentAsset() == Style.Idle);
+			const FVector Palm = (Arm->GetSocketLocation(Knuckle) + Arm->GetSocketLocation(Thumb)) * .5f;
+			TestTrue(TEXT("Palm follows the equipped weapon contact"), Palm.Equals(Owner->ViewWeapon->GetComponentTransform().TransformPosition(Grip), .1f));
+		};
+		CheckArm(Owner->TriggerArm, TEXT("middle_01_r"), TEXT("thumb_03_r"), Style.TriggerGrip);
+		CheckArm(Owner->SupportArm, TEXT("middle_01_l"), TEXT("thumb_03_l"), Style.SupportGrip);
+	};
+	CheckGrips();
+
 	const auto Full = Guardian->GetGuardianHUDState();
 	TestEqual(TEXT("Warden passive shield capacity"), Full.Shield, 110.f);
 	const float Absorbed = Guardian->TakeDamage(20.f, FDamageEvent(), PC, Target);
@@ -93,6 +111,7 @@ bool FTPGuardianNetworkTest::RunTest(const FString& Parameters)
 		auto View = Owner->GetGuardianHUDState();
 		return View.Power == 42 && View.WeaponId == TEXT("Scattercaster") && View.ClassId == TEXT("Strider") && View.ActiveSlot == 1;
 	}));
+	CheckGrips();
 	TestEqual(TEXT("Class config changes air jumps"), Owner->JumpMaxCount, 3);
 	Guardian->SetAbilityUnlocked(ETPAbilitySlot::Class, false);
 	Owner->ServerUseAbility(ETPAbilitySlot::Class);
@@ -111,6 +130,7 @@ bool FTPGuardianNetworkTest::RunTest(const FString& Parameters)
 	Guardian->ApplyProfileLoadout(TEXT("Channeler"), TEXT("ArcLance"), 42);
 	Target->SetActorLocation(FVector(1500, 0, 900), false, nullptr, ETeleportType::TeleportPhysics);
 	Worlds.TickAll(24);
+	CheckGrips();
 	const auto& Arc = Owner->FindWeapon(TEXT("ArcLance"))->Presentation;
 	const auto ExpectedAsset = [](const TCHAR* Benchmark, const TCHAR* Fallback) -> FString
 	{
@@ -147,6 +167,7 @@ bool FTPGuardianNetworkTest::RunTest(const FString& Parameters)
 	World->SpawnActor<APlayerStart>(FVector(0, 0, 900), FRotator::ZeroRotator);
 	Guardian->TakeDamage(10000.f, FDamageEvent(), PC, Target);
 	TestTrue(TEXT("Lethal damage replicates downed state"), Worlds.TickUntil([&] { return Owner->IsDowned(); }));
+	TestFalse(TEXT("Downed owner hides the first-person arms"), Owner->TriggerArm->IsVisible() || Owner->SupportArm->IsVisible());
 	TestEqual(TEXT("Downed Guardian declines subsequent damage"), Guardian->TakeDamage(10.f, FDamageEvent(), PC, Target), 0.f);
 	TestTrue(TEXT("Respawn gives the client a fresh playable Guardian"), Worlds.TickUntil([&] {
 		auto* NewPawn = Cast<ATPGuardianCharacter>(ClientPC->GetPawn());
