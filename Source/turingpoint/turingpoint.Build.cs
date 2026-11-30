@@ -21,6 +21,7 @@ public class turingpoint : ModuleRules
 			"OnlineSubsystem",
 			"OnlineSubsystemUtils",
 			"AIModule",
+			"NavigationSystem",
 			"StateTreeModule",
 			"GameplayStateTreeModule",
 			"UMG",
