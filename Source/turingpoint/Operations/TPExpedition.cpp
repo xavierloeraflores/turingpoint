@@ -12,7 +12,6 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
-#include "Misc/SecureHash.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
@@ -37,9 +36,9 @@ ATPExpeditionState::ATPExpeditionState()
 	Progression = CreateDefaultSubobject<UTPProgressionComponent>(TEXT("Progression"));
 }
 
-void ATPExpeditionState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Props) const
+void ATPExpeditionState::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
-	Super::GetLifetimeReplicatedProps(Props);
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME(ATPExpeditionState, Fireteam);
 	DOREPLIFETIME(ATPExpeditionState, bLeadsFireteam);
 }
@@ -48,17 +47,19 @@ void ATPExpeditionState::SyncLoadout()
 {
 	ATPGuardianCharacter* Guardian = Cast<ATPGuardianCharacter>(GetPawn());
 	if (!HasAuthority() || !Guardian || ProfileIdentity.IsEmpty()) return;
-	// Preserve the active slot when a quest counter or currency changes.
-	const FName Equipped = Guardian->GetGuardianHUDState().WeaponId;
-	FName Weapon = Progression->GetEquippedWeaponId(0);
 	for (int32 Slot = 0; Slot < 3; ++Slot)
 	{
-		const FName Candidate = Progression->GetEquippedWeaponId(Slot);
-		if (Candidate == Equipped) Weapon = Candidate;
 		const FTPGearModifier Mods = Progression->GetEquippedModifiers(Slot);
-		Guardian->SetSlotModifiers(Slot, Mods.DamageMultiplier, Mods.ReloadMultiplier, Mods.ShieldBonus);
+		const FTPGearItem* Item = Progression->GetProfile().Gear.FindByPredicate([Slot](const FTPGearItem& Gear)
+		{
+			return Gear.bEquipped && !Gear.bStored && static_cast<int32>(Gear.Slot) == Slot;
+		});
+		Guardian->SetSlotModifiers(Slot, Mods.DamageMultiplier, Mods.ReloadMultiplier, Mods.ShieldBonus,
+			Item ? Item->UpgradeRank : 0, Item ? static_cast<ETPWeaponRarity>(Item->Rarity) : ETPWeaponRarity::Common,
+			Progression->GetEquippedWeaponId(Slot));
 	}
-	Guardian->ApplyProfileLoadout(Progression->GetClassId(), Weapon, Progression->GetPower());
+	// A profile update can replace gear in any slot while preserving the player's current selection.
+	Guardian->ApplyProfileLoadout(Progression->GetClassId(), NAME_None, Progression->GetPower());
 	Guardian->SetAbilityUnlocked(ETPAbilitySlot::Melee, Progression->HasAbility(TEXT("Melee")));
 	Guardian->SetAbilityUnlocked(ETPAbilitySlot::Grenade, Progression->HasAbility(TEXT("Grenade")));
 	Guardian->SetAbilityUnlocked(ETPAbilitySlot::Class, Progression->HasAbility(TEXT("ClassAbility")));
@@ -71,13 +72,30 @@ void ATPExpeditionController::BeginPlay()
 {
 	Super::BeginPlay();
 	if (!IsLocalController()) return;
+	BindNarrative();
 	GConfig->GetFloat(TEXT("TuringPoint.Display"),TEXT("FOV"),BaseFOV,GGameUserSettingsIni);
 	GConfig->GetFloat(TEXT("TuringPoint.Display"),TEXT("InterfaceScale"),InterfaceScale,GGameUserSettingsIni);
 	BaseFOV = FMath::Clamp(BaseFOV, 65.f, 115.f);
 	InterfaceScale = FMath::Clamp(InterfaceScale,.85f,1.35f);
 	if (auto* Guardian = Cast<ATPGuardianCharacter>(GetPawn())) Guardian->SetBaseFOV(BaseFOV);
-	Interface = CreateWidget<UTPFieldInterface>(this, UTPFieldInterface::StaticClass());
-	if (Interface) Interface->AddToPlayerScreen();
+	if (GetLocalPlayer() && GetLocalPlayer()->ViewportClient)
+	{
+		Interface = CreateWidget<UTPFieldInterface>(this, UTPFieldInterface::StaticClass());
+		if (Interface) Interface->AddToPlayerScreen();
+	}
+}
+
+void ATPExpeditionController::BindNarrative()
+{
+	if (IsLocalController())
+		if (auto* State = GetExpeditionState())
+			State->Progression->OnCinematicRequested.AddUniqueDynamic(this, &ThisClass::ShowCinematic);
+}
+
+void ATPExpeditionController::OnRep_PlayerState()
+{
+	Super::OnRep_PlayerState();
+	BindNarrative();
 }
 
 void ATPExpeditionController::SetupInputComponent()
@@ -86,7 +104,7 @@ void ATPExpeditionController::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &ThisClass::ToggleDirector);
 	InputComponent->BindKey(EKeys::Gamepad_Special_Right, IE_Pressed, this, &ThisClass::ToggleDirector);
 	InputComponent->BindKey(EKeys::E, IE_Pressed, this, &ThisClass::ServerInteract);
-	InputComponent->BindKey(EKeys::Gamepad_FaceButton_Left, IE_Pressed, this, &ThisClass::ServerInteract);
+	InputComponent->BindKey(EKeys::Gamepad_DPad_Right, IE_Pressed, this, &ThisClass::ServerInteract);
 }
 
 void ATPExpeditionController::ToggleDirector() { if (Interface) Interface->SetMenuOpen(!Interface->IsMenuOpen()); }
@@ -104,20 +122,20 @@ void ATPExpeditionController::SetInterfaceScale(float Scale)
 	GConfig->Flush(false,GGameUserSettingsIni);
 }
 
-void ATPExpeditionController::OnPossess(APawn* Pawn)
+void ATPExpeditionController::OnPossess(APawn* NewPawn)
 {
-	Super::OnPossess(Pawn);
-	if (auto* Guardian = Cast<ATPGuardianCharacter>(Pawn))
+	Super::OnPossess(NewPawn);
+	if (auto* Guardian = Cast<ATPGuardianCharacter>(NewPawn))
 	{
 		Guardian->OnGuardianDowned.AddUniqueDynamic(this, &ThisClass::GuardianDowned);
 		if (IsLocalController()) Guardian->SetBaseFOV(BaseFOV);
 		if (auto* State = GetExpeditionState()) State->SyncLoadout();
 	}
 }
-void ATPExpeditionController::AcknowledgePossession(APawn* Pawn)
+void ATPExpeditionController::AcknowledgePossession(APawn* NewPawn)
 {
-	Super::AcknowledgePossession(Pawn);
-	if (auto* Guardian = Cast<ATPGuardianCharacter>(Pawn)) Guardian->SetBaseFOV(BaseFOV);
+	Super::AcknowledgePossession(NewPawn);
+	if (auto* Guardian = Cast<ATPGuardianCharacter>(NewPawn)) Guardian->SetBaseFOV(BaseFOV);
 }
 void ATPExpeditionController::GuardianDowned(ATPGuardianCharacter* Guardian, AController* Attacker)
 {
@@ -141,7 +159,11 @@ void ATPExpeditionController::ServerInteract_Implementation()
 	auto* Guardian = Cast<ATPGuardianCharacter>(GetPawn());
 	if (!Guardian || Guardian->GetGuardianHUDState().bDowned || Now < NextInteract) return;
 	NextInteract = Now + .22;
-	if (auto* Director = GetDirector()) Director->Interact(Guardian);
+	if (auto* Director = GetDirector())
+	{
+		Guardian->PlayInteraction();
+		Director->Interact(Guardian);
+	}
 }
 
 void ATPExpeditionController::ServerLaunch_Implementation(FName Activity, int32 Difficulty)
@@ -201,7 +223,7 @@ void ATPExpeditionController::ClientRequestProfile_Implementation()
 	if (auto* Context = GEngine->GetWorldContextFromWorld(GetWorld()); Context && Context->PIEInstance >= 0)
 		Seat += Context->PIEInstance * 8;
 #endif
-	const FString Key = FSHA1::HashAnsiString(*Host) + FString::FromInt(Seat);
+	const FString Key = ITPProfileStore::KeyForIdentity(Host) + FString::FromInt(Seat);
 	FString Saved;
 	FGuid Proof;
 	if (!GConfig->GetString(TEXT("TuringPoint.LocalProfiles"), *Key, Saved,GGameUserSettingsIni) || !FGuid::Parse(Saved,Proof))
@@ -223,24 +245,25 @@ void ATPExpeditionController::ClientRoute_Implementation(const FString& Address)
 
 void ATPExpeditionController::ShowCinematic(FName Id)
 {
-	if (!IsLocalController() || !GetPawn()) return;
-	Notice = FName::NameToDisplayString(Id.ToString(),false);
-	// Brief level-local establishing shot when a narrative chapter completes.
+	if (!IsLocalController() || !GetPawn() || !GetExpeditionState()) return;
+	const FTPCinematicShot* Shot = GetExpeditionState()->Progression->GetCatalog().Cinematics.Find(Id);
+	if (!Shot) return;
+	Notice = Shot->Transmission.ToString();
 	const FTransform Pose = GetPawn()->GetActorTransform();
-	FVector Eye = Pose.TransformPosition(FVector(-170,90,110));
-	const FVector Target = Pose.TransformPosition(FVector(60,0,40));
+	FVector Eye = Pose.TransformPosition(Shot->CameraOffset);
+	const FVector Target = Pose.TransformPosition(Shot->LookAtOffset);
 	FHitResult Hit;
 	FCollisionQueryParams Params(SCENE_QUERY_STAT(NarrativeCamera),false,GetPawn());
 	if (GetWorld()->LineTraceSingleByChannel(Hit,Target,Eye,ECC_Visibility,Params)) Eye = Hit.ImpactPoint + Hit.ImpactNormal * 10;
 	if (auto* Camera = GetWorld()->SpawnActor<ACameraActor>(Eye,(Target-Eye).Rotation()))
 	{
 		SetViewTargetWithBlend(Camera,.35f);
-		Camera->SetLifeSpan(3.1f);
-		FTimerHandle Handle;
-		GetWorldTimerManager().SetTimer(Handle,FTimerDelegate::CreateWeakLambda(this,[this]()
+		const float Seconds = FMath::Clamp(Shot->Seconds, .5f, 15.f);
+		Camera->SetLifeSpan(Seconds + .6f);
+		GetWorldTimerManager().SetTimer(CinematicTimer,FTimerDelegate::CreateWeakLambda(this,[this]()
 		{
 			if (GetPawn()) SetViewTargetWithBlend(GetPawn(),.45f);
-		}),2.5f,false);
+		}),Seconds,false);
 	}
 }
 
@@ -323,7 +346,7 @@ void ATPExpeditionMode::Identify(ATPExpeditionController* PC,const FGuid& Proof)
 {
 	auto* State = PC->GetExpeditionState();
 	if (!State || !Proof.IsValid() || !State->ProfileIdentity.IsEmpty()) return;
-	const FString Identity = TEXT("local-capability/") + FSHA1::HashAnsiString(*Proof.ToString());
+	const FString Identity = TEXT("local-capability/") + ITPProfileStore::KeyForIdentity(Proof.ToString());
 	for (APlayerState* Other : GameState->PlayerArray)
 	{
 		auto* Existing = Cast<ATPExpeditionState>(Other);
@@ -340,32 +363,58 @@ void ATPExpeditionMode::Identify(ATPExpeditionController* PC,const FGuid& Proof)
 	}
 	State->ProfileIdentity = Identity;
 	State->Progression->OnProfileChanged.AddUniqueDynamic(State,&ATPExpeditionState::SyncLoadout);
-	State->SyncLoadout();
 	FormSoloTeam(State);
 	auto* Sessions = GetGameInstance()->GetSubsystem<UTPSessions>();
 	TPair<FGuid,bool> Saved;
 	if (Sessions->RosterExpires >= FPlatformTime::Seconds() && Sessions->TravellingRoster.RemoveAndCopyValue(Identity,Saved))
 	{
 		State->Fireteam = Saved.Key;
-		State->bLeadsFireteam = Saved.Value;
+		bool bHasLeader = false;
+		for (APlayerState* Other : GameState->PlayerArray)
+		{
+			auto* Member = Cast<ATPExpeditionState>(Other);
+			if (!Member || Member == State || Member->Fireteam != Saved.Key || !Member->bLeadsFireteam) continue;
+			bHasLeader = true;
+			if (Saved.Value)
+			{
+				Member->bLeadsFireteam = false;
+				Member->ForceNetUpdate();
+			}
+		}
+		State->bLeadsFireteam = Saved.Value || !bHasLeader;
 	}
 	else if (FGuid* Ticket = Arrivals.Find(PC))
 	{
-		if (FGuid* Team = ArrivalTeams.Find(*Ticket))
+		const double Now = FPlatformTime::Seconds();
+		for (auto It = ArrivalTeams.CreateIterator(); It; ++It)
+			if (It.Value().Value < Now) It.RemoveCurrent();
+		if (auto* Group = ArrivalTeams.Find(*Ticket))
 		{
-			bool bTeamPresent = false;
+			const FGuid Team = Group->Key;
 			for (APlayerState* Other : GameState->PlayerArray)
-				if (auto* Member = Cast<ATPExpeditionState>(Other); Member && Member->Fireteam == *Team) bTeamPresent = true;
-			if (bTeamPresent) { State->Fireteam = *Team; State->bLeadsFireteam = false; }
-			else *Team = State->Fireteam;
+			{
+				if (auto* Member = Cast<ATPExpeditionState>(Other); Member && Member->Fireteam == Team)
+				{
+					State->Fireteam = Team;
+					State->bLeadsFireteam = false;
+					break;
+				}
+			}
 		}
-		else ArrivalTeams.Add(*Ticket,State->Fireteam);
-		Arrivals.Remove(PC);
+		ArrivalTeams.FindOrAdd(*Ticket) = {State->Fireteam, Now + 90.};
 	}
+	Arrivals.Remove(PC);
 	State->ForceNetUpdate();
+	if (!PC->GetPawn()) HandleStartingNewPlayer(PC);
+	else State->SyncLoadout();
 }
 void ATPExpeditionMode::RestartPlayer(AController* Player)
 {
+	if (Player && Player->IsPlayerController())
+	{
+		const auto* State = Player->GetPlayerState<ATPExpeditionState>();
+		if (!State || State->ProfileIdentity.IsEmpty()) return;
+	}
 	if (Director && Player) RestartPlayerAtTransform(Player,Director->GetRespawnTransform(Player));
 	else Super::RestartPlayer(Player);
 }
@@ -424,7 +473,8 @@ void ATPExpeditionMode::Launch(ATPExpeditionController* Leader,FName Activity,in
 		auto* Profile = Member->GetExpeditionState();
 		Sessions->TravellingRoster.Add(Profile->ProfileIdentity,TPair<FGuid,bool>(Profile->Fireteam,Profile->bLeadsFireteam));
 	}
-	const FString URL = FString::Printf(TEXT("%s?Activity=%s?Difficulty=%d"),UTPSessions::TransitMap,*Activity.ToString(),Difficulty);
+	FString URL = FString::Printf(TEXT("%s?Activity=%s?Difficulty=%d"),UTPSessions::TransitMap,*Activity.ToString(),Difficulty);
+	if (GetNetMode() == NM_ListenServer) URL += TEXT("?listen");
 	bTravelling = GetWorld()->ServerTravel(URL,true);
 	if (!bTravelling) Leader->ClientNotice(TEXT("Destination travel failed."));
 }

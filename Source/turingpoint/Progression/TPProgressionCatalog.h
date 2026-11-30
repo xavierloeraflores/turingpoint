@@ -152,6 +152,17 @@ struct FTPLoreEntry
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText Text;
 };
 
+USTRUCT(BlueprintType)
+struct FTPCinematicShot
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FText Transmission;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FVector CameraOffset = FVector(-170, 90, 110);
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) FVector LookAtOffset = FVector(60, 0, 40);
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, meta=(ClampMin="0.5", ClampMax="15")) float Seconds = 2.5f;
+};
+
 /** Override on the PlayerState's progression subobject to install a project-specific catalog. */
 UCLASS(BlueprintType)
 class TURINGPOINT_API UTPProgressionCatalog : public UDataAsset
@@ -175,6 +186,7 @@ public:
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) TMap<FName, FTPQuestDefinition> Quests;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) TMap<FName, FTPDialogueDefinition> Dialogues;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) TMap<FName, FTPLoreEntry> Lore;
+	UPROPERTY(EditAnywhere, BlueprintReadOnly) TMap<FName, FTPCinematicShot> Cinematics;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) FName StartingClass;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) TArray<FName> StartingGear;
 	UPROPERTY(EditAnywhere, BlueprintReadOnly) TArray<FName> StartingQuests;

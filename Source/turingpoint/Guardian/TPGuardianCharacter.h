@@ -43,7 +43,7 @@ public:
 	bool SetWeaponRoll(FName WeaponId, int32 RollSeed, int32 Upgrade, ETPWeaponRarity Rarity, ETPAttachment Attachment);
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Guardian|Loadout")
 	void SetSlotModifiers(int32 Slot, float DamageMultiplier, float ReloadMultiplier, float ShieldBonus,
-		int32 UpgradeRank = 0, ETPWeaponRarity Rarity = ETPWeaponRarity::Common);
+		int32 UpgradeRank = 0, ETPWeaponRarity Rarity = ETPWeaponRarity::Common, FName WeaponId = NAME_None);
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Guardian|Abilities")
 	void SetAbilityUnlocked(ETPAbilitySlot Slot, bool bUnlocked);
 	UFUNCTION(BlueprintPure, Category="Guardian|Abilities") bool IsAbilityUnlocked(ETPAbilitySlot Slot) const;

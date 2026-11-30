@@ -35,7 +35,12 @@ bool UTPProgressionComponent::InitializeProfile(const FString& ServerIdentity)
 	if (!GetOwner() || !GetOwner()->HasAuthority() || ServerIdentity.TrimStartAndEnd().IsEmpty()) return false;
 	const FString Key = ITPProfileStore::KeyForIdentity(ServerIdentity);
 	if (!BoundKey.IsEmpty()) return BoundKey == Key;
-	if (!Store.IsValid()) Store = ITPProfileStore::CreateLocal(FPaths::Combine(FPaths::ProjectSavedDir(), TEXT("TPProfiles")));
+	if (!Store.IsValid())
+	{
+		FString Directory = LocalProfileDirectory.IsEmpty() ? TEXT("TPProfiles") : LocalProfileDirectory;
+		if (FPaths::IsRelative(Directory)) Directory = FPaths::Combine(FPaths::ProjectSavedDir(), Directory);
+		Store = ITPProfileStore::CreateLocal(Directory);
+	}
 
 	FTPPlayerProfile Loaded;
 	const ETPProfileLoadResult Result = Store->Load(Key, Loaded);

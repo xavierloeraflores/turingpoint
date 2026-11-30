@@ -1,3 +1,61 @@
-# turingpoint
+# Turing Point
 
-Developed with Unreal Engine 5
+A first-person, multiplayer action RPG set in the infrastructure left behind after the collapse of 2050. The playable build starts at Transit Exchange. Open the director with **Tab** or the controller **Menu** button, select **Last Dispatch**, and launch the story. Approach the marked street relay and interact to start the mission.
+
+## Run the game
+
+Use Unreal Engine 5.8, the Visual Studio components in `.vsconfig`, and Git LFS for the binary assets. Run `git lfs pull` after cloning. From the project directory in PowerShell, build the editor target and launch the game.
+
+```powershell
+$engine = 'C:\Program Files\Epic Games\UE_5.8\Engine'
+$project = (Resolve-Path turingpoint.uproject).Path
+& "$engine\Build\BatchFiles\Build.bat" turingpointEditor Win64 Development "-Project=$project"
+& "$engine\Binaries\Win64\UnrealEditor.exe" $project -game
+```
+
+| Action | Keyboard and mouse | Controller |
+| --- | --- | --- |
+| Move / look | WASD / mouse | Left / right stick |
+| Sprint / crouch or slide | Shift / Ctrl | Left stick click / B |
+| Jump, airborne jump or mantle | Space | A |
+| Fire / aim | Left / right mouse | Right / left trigger |
+| Reload / change weapon | R / 1–3 or wheel | X / Y |
+| Melee / grenade | V / G | Right stick click / left bumper |
+| Class ability / ultimate | Q / X | Right bumper / D-pad up |
+| Interact / director | E / Tab | D-pad right / Menu |
+
+Every class starts with melee and grenade. Class abilities unlock at 100 active-class XP and ultimates at 250. The director provides character selection, inventory, storage, loadouts, contracts, crafting, fireteams, destinations and display settings. Visit the archivist at Transit Exchange to make narrative choices. Salvage caches and relay interactions advance contracts across destinations.
+
+## Network play
+
+Use the director to host a listen hub or find an advertised LAN destination with an open seat. Invite nearby players through the fireteam menu. The leader selects the destination and difficulty. When the whole instance travels together, the group reforms after reconnecting. A dedicated hub can send one fireteam to another running instance while other players stay in the hub.
+
+Run a dedicated instance and a remote client from separate PowerShell windows with the same `$engine` and `$project` values as above.
+
+```powershell
+& "$engine\Binaries\Win64\UnrealEditor.exe" $project '/Game/Operations/Transit?Activity=Hub' -server -log -port=7777
+& "$engine\Binaries\Win64\UnrealEditor.exe" $project 127.0.0.1:7777 -game -windowed
+```
+
+Activity IDs are `Hub`, `Story`, `Patrol`, `PublicEvent`, `Strike`, `Dungeon`, `Raid` and `TeamPvP`. Difficulty ranges from 1 to 4. To route a fireteam to a separate strike server, launch that server on port 7778 with the map option `?Activity=Strike?Difficulty=2`, and add its reachable address to the hub's Game.ini.
+
+```ini
+[/Script/turingpoint.TPExpeditionMode]
++InstanceRoutes=(Activity="Strike",Difficulty=2,Address="127.0.0.1:7778")
+```
+
+The included online subsystem uses LAN discovery. The default server profile backend writes to `Saved/TPProfiles`. Clients retain a local sign-in key per host and seat in GameUserSettings.ini. Use distinct `-TPUserIndex=1`, `-TPUserIndex=2`, etc. for multiple clients using one OS account. For local routed instances, use the same hostname for each port and a shared profile directory. Set `LocalProfileDirectory` in `[/Script/turingpoint.TPProgressionComponent]` to change the directory. `ITPProfileStore` is the adapter for another backend. To package a standalone server executable, build the `turingpointServer` target using an Unreal distribution with server-target support.
+
+## Visual and weapon benchmarks
+
+Playable destinations use primitive geometry. The separate **Continuity Vault** review map is at `/Game/Benchmarks/ContinuityVault/ContinuityVault`; open it in the editor and play to use the review camera. The **Arc Lance** is the third weapon slot. Equip it to inspect the animated field discharge, handling and recharge audio. The Pulse Carbine and Scattercaster use placeholder assets. Detailed playable environments and further production weapons each require explicit approval of the corresponding benchmark.
+
+Source scenes, review renders, 1K PBR textures and original audio live in `Art/Source`. Unreal assets live in `Content/Benchmarks`. To rebuild the libraries, run `Art/Source/surfaces_and_sound.py` with Python, NumPy and Pillow, run Blender in background mode with `--python Art/Source/benchmarks.py`, then run the editor's PythonScript commandlet with `Tools/Art/import_benchmarks.py`. Enable PythonScriptPlugin and EditorScriptingUtilities and set `Interchange.FeatureFlags.Import.FBX=0` for the legacy FBX import options used by the script.
+
+## Verification
+
+Run the `TuringPoint` group in Unreal's Session Frontend automation panel, or run the suites unattended.
+
+```powershell
+& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project -unattended -NullRHI -NoSound '-ExecCmds=Automation RunTests TuringPoint' '-TestExit=Automation Test Queue Empty'
+```

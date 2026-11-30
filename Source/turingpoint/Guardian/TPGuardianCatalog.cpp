@@ -227,12 +227,17 @@ float ATPGuardianCharacter::PowerMultiplier() const
 }
 
 void ATPGuardianCharacter::SetSlotModifiers(int32 Slot, float DamageMultiplier, float ReloadMultiplier, float ShieldBonus,
-	int32 UpgradeRank, ETPWeaponRarity Rarity)
+	int32 UpgradeRank, ETPWeaponRarity Rarity, FName WeaponId)
 {
 	if (!HasAuthority() || !FMath::IsFinite(DamageMultiplier) || !FMath::IsFinite(ReloadMultiplier) || !FMath::IsFinite(ShieldBonus)) return;
 	InitializeLoadout();
 	if (!WeaponSlots.IsValidIndex(Slot)) return;
 	auto& Entry = WeaponSlots[Slot];
+	if (!WeaponId.IsNone() && WeaponId != Entry.WeaponId && FindWeapon(WeaponId))
+	{
+		Entry.WeaponId = WeaponId;
+		if (Slot == ActiveSlot) EquipSlot(Slot);
+	}
 	// Profile multipliers already incorporate the item's rolled perk and attachment.
 	Entry.RollSeed = 0;
 	Entry.Perk = ETPWeaponPerk::Balanced;

@@ -108,9 +108,9 @@ UTPProgressionCatalog::UTPProgressionCatalog()
 	Log.Title = LOCTEXT("LastShiftTitle", "The last shift");
 	Log.Text = LOCTEXT("LastShiftText", "Dispatch log, winter 2050. The highways went dark before the relay did. Someone stayed behind to keep the emergency band alive.");
 
-	FTPQuestDefinition& Signal = Quests.Add(TEXT("FirstSignal"));
-	Signal.Title = LOCTEXT("FirstSignal", "First signal");
-	Signal.FirstStep = TEXT("Restore");
+	FTPQuestDefinition& FirstSignal = Quests.Add(TEXT("FirstSignal"));
+	FirstSignal.Title = LOCTEXT("FirstSignal", "First signal");
+	FirstSignal.FirstStep = TEXT("Restore");
 	auto Step = [](FTPQuestDefinition& Quest, FName Id, FText Text, FName Event, int32 Target, FName Next) -> FTPQuestStep&
 	{
 		FTPQuestStep& Node = Quest.Steps.Add(Id);
@@ -119,15 +119,18 @@ UTPProgressionCatalog::UTPProgressionCatalog()
 		Node.Routes.Add(Event, Next);
 		return Node;
 	};
-	Step(Signal, TEXT("Restore"), LOCTEXT("Restore", "Restore power to the relay."), TEXT("RelayActivated"), 1, TEXT("Report"));
-	Step(Signal, TEXT("Report"), LOCTEXT("Report", "Speak to the archivist and decide who receives the signal."), TEXT("BackGrid"), 1, TEXT("Defend"))
+	Step(FirstSignal, TEXT("Restore"), LOCTEXT("Restore", "Restore power to the relay."), TEXT("RelayActivated"), 1, TEXT("Report"));
+	Step(FirstSignal, TEXT("Report"), LOCTEXT("Report", "Speak to the archivist and decide who receives the signal."), TEXT("BackGrid"), 1, TEXT("Defend"))
 		.Routes.Add(TEXT("BackArchive"), TEXT("Recover"));
-	Step(Signal, TEXT("Defend"), LOCTEXT("Defend", "Defeat three hostiles near the grid."), TEXT("EnemyDefeated"), 3, NAME_None);
-	Step(Signal, TEXT("Recover"), LOCTEXT("Recover", "Recover salvage for the archive transmitter."), TEXT("ResourceGathered"), 2, NAME_None);
-	Signal.Reward.Experience = 75;
-	Signal.Reward.Currencies.Add(TEXT("Credits"), 40);
-	Signal.NextQuest = TEXT("OpenCircuit");
-	Signal.Cinematic = TEXT("RelayBroadcast");
+	Step(FirstSignal, TEXT("Defend"), LOCTEXT("Defend", "Defeat three hostiles near the grid."), TEXT("EnemyDefeated"), 3, NAME_None);
+	Step(FirstSignal, TEXT("Recover"), LOCTEXT("Recover", "Recover salvage for the archive transmitter."), TEXT("ResourceGathered"), 2, NAME_None);
+	FirstSignal.Reward.Experience = 75;
+	FirstSignal.Reward.Currencies.Add(TEXT("Credits"), 40);
+	FirstSignal.NextQuest = TEXT("OpenCircuit");
+	FirstSignal.Cinematic = TEXT("RelayBroadcast");
+	FTPCinematicShot& Broadcast = Cinematics.Add(FirstSignal.Cinematic);
+	Broadcast.Transmission = LOCTEXT("RelayBroadcast", "Emergency band, 2050. The relay is carrying your signal. Someone at the exchange answers.");
+	Broadcast.Seconds = 3.5f;
 	StartingQuests = {TEXT("FirstSignal")};
 
 	FTPQuestDefinition& Circuit = Quests.Add(TEXT("OpenCircuit"));

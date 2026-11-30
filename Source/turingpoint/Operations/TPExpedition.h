@@ -31,7 +31,7 @@ public:
 	// Only the authority has the persisted identity. Public party IDs carry no profile rights.
 	FString ProfileIdentity;
 	UFUNCTION() void SyncLoadout();
-	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Props) const override;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 };
 
 UCLASS()
@@ -41,8 +41,9 @@ class ATPExpeditionController : public APlayerController
 public:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
-	virtual void OnPossess(APawn* Pawn) override;
-	virtual void AcknowledgePossession(APawn* Pawn) override;
+	virtual void OnPossess(APawn* NewPawn) override;
+	virtual void AcknowledgePossession(APawn* NewPawn) override;
+	virtual void OnRep_PlayerState() override;
 	ATPActivityDirector* GetDirector() const;
 	ATPExpeditionState* GetExpeditionState() const { return GetPlayerState<ATPExpeditionState>(); }
 	void ToggleDirector();
@@ -70,6 +71,8 @@ private:
 	UPROPERTY(Transient) TObjectPtr<UTPFieldInterface> Interface;
 	double NextInteract = 0, NextInvite = 0;
 	FTimerHandle RespawnTimer;
+	FTimerHandle CinematicTimer;
+	void BindNarrative();
 	void Respawn();
 };
 
@@ -106,6 +109,6 @@ private:
 	UFUNCTION() void PlayerEvent(AController* Player, FName Event, int32 Amount);
 	UFUNCTION() void Reward(AController* Player, FName Activity, int32 Difficulty);
 	TMap<TWeakObjectPtr<APlayerController>, FGuid> Arrivals;
-	TMap<FGuid,FGuid> ArrivalTeams;
+	TMap<FGuid, TPair<FGuid, double>> ArrivalTeams;
 	bool bTravelling = false;
 };

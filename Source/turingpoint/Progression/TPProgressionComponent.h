@@ -11,7 +11,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FTPCinematicRequested, FName, Cinema
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FTPProfileActionResult, ETPProfileAction, Action, bool, bSuccess);
 
 /** Create as a replicated PlayerState default subobject. Authenticate the server identity before calling InitializeProfile. */
-UCLASS(ClassGroup=(TuringPoint), meta=(BlueprintSpawnableComponent))
+UCLASS(Config=Game, ClassGroup=(TuringPoint), meta=(BlueprintSpawnableComponent))
 class TURINGPOINT_API UTPProgressionComponent : public UActorComponent
 {
 	GENERATED_BODY()
@@ -22,6 +22,8 @@ public:
 
 	/** Optional backend injection, before initialization. Default is a local server store under Saved/TPProfiles. */
 	bool SetProfileStore(TSharedRef<ITPProfileStore> InStore);
+	/** Optional authority-side directory for the built-in file backend. Relative paths start in Saved. */
+	UPROPERTY(Config) FString LocalProfileDirectory;
 	bool InitializeProfile(const FString& ServerIdentity);
 	bool RecordEvent(FName EventId, int32 Amount = 1);
 	bool GrantActivityReward(FName ActivityId, int32 Difficulty);

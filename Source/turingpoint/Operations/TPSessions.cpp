@@ -67,6 +67,8 @@ void UTPSessions::Advertise(FName ActivityId, int32 Capacity)
 	{
 		Existing->Set(ActivitySetting, ActivityId.ToString(), EOnlineDataAdvertisementType::ViaOnlineServiceAndPing);
 		Existing->NumPublicConnections = Capacity;
+		if (auto* Lobby = Sessions->GetNamedSession(NAME_GameSession))
+			Lobby->NumOpenPublicConnections = FMath::Max(0, Capacity - Lobby->RegisteredPlayers.Num());
 		Sessions->UpdateSession(NAME_GameSession, *Existing);
 		return;
 	}
