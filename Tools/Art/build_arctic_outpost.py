@@ -85,8 +85,8 @@ def local(x, y, yaw, p):
     return x + p[0]*c - p[1]*s, y + p[0]*s + p[1]*c, p[2]
 
 
-def faceted_mesh(name, triangles):
-    """Scenery uses independent flat-shaded facets, with clockwise UE front faces."""
+def faceted_mesh(name, triangles, collision=False):
+    """Build independent flat-shaded facets, with clockwise UE front faces."""
     path = KIT + "/SM_" + name
     if assets.does_asset_exist(path):
         return ue.load_asset(path)
@@ -102,7 +102,10 @@ def faceted_mesh(name, triangles):
     buffers = ue.GeometryScriptSimpleMeshBuffers(vertices=verts, normals=normals, uv0=uvs, triangles=indices)
     dynamic = ue.DynamicMesh()
     ue.GeometryScript_MeshEdits.append_buffers_to_mesh(dynamic, buffers)
-    options = ue.GeometryScriptCreateNewStaticMeshAssetOptions(enable_collision=False)
+    options = ue.GeometryScriptCreateNewStaticMeshAssetOptions(enable_collision=collision)
+    if collision:
+        # The static snowbank has only 32 facets. Use its slopes for movement and traces.
+        options.collision_mode = ue.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE
     mesh, outcome = ue.GeometryScript_NewAssetUtils.create_new_static_mesh_asset_from_mesh(dynamic, path, options)
     if not mesh:
         raise RuntimeError(f"Could not build {name}: {outcome}")
@@ -147,7 +150,7 @@ for yaw in (0, 90, 180, 270):
         edge("Gate guide", x, 98.4, 2.8, (.65, .8, 5.6), "Orange")
 
 
-def building(title, x, y, yaw, length, width, height, door):
+def building(title, x, y, yaw, length, width, height, door, bridge_x=None):
     """Through-building with two open ends and a straight ramp to the service roof."""
     global group
     group = title
@@ -183,7 +186,10 @@ def building(title, x, y, yaw, length, width, height, door):
         place("Ramp stripe", (top-run/2, ry+end*1.66, roof/2+.015), (scale, .12, .035), "Orange", pitch, solid=False)
     for end in (-1, 1):
         place("Roof windbreak", (end*(length/2-.3), 0, roof+.42), (.4, width-1, .84), "Ice")
-    place("Roof windbreak", (0, -width/2+.2, roof+.42), (length-.6, .4, .84), "Ice")
+    ends = (-length/2+.3, length/2-.3)
+    rails = [ends] if bridge_x is None else [(ends[0], bridge_x-2.2), (bridge_x+2.2, ends[1])]
+    for left, right in rails:
+        place("Roof windbreak", ((left+right)/2, -width/2+.2, roof+.42), (right-left, .4, .84), "Ice")
 
     # Interior furniture sets up short sightlines around a clear central aisle.
     for side in (-1, 1):
@@ -197,6 +203,21 @@ def building(title, x, y, yaw, length, width, height, door):
             elif title == "01 Signals":
                 place("Radio console", (px, py, .58), (3.2, 1.15, 1.16), "Steel")
                 place("Terminal", (px, py, 1.52), (2.6, .32, .72), "Ice")
+            elif title == "04 Power house":
+                place("Alternator skid", (px, py, .36), (4.0, 1.8, .72), "Steel")
+                place("Generator housing", (px, py, 1.26), (3.4, 1.6, 1.5), "Orange")
+                for dx in (-.7, 0, .7):
+                    place("Cooling fin", (px+dx, py, 1.4), (.16, 1.72, 1.46), "Deck")
+            elif title == "05 Infirmary":
+                place("Cot frame", (px, py, .38), (2.5, 1.05, .76), "Steel")
+                place("Cot mattress", (px, py, .82), (2.55, 1.12, .18), "Ice")
+                place("Headrest", (px+.9, py, .96), (.45, 1.02, .18), "Snow")
+            elif title == "06 Cold store":
+                for z in (.32, 1.9):
+                    place("Cold store shelf", (px, py, z), (4.5, 1.45, .18), "Steel")
+                    place("Insulated case", (px-.5, py, z+.53), (2.6, 1.2, .88), "Ice")
+                for dx in (-2.1, 2.1):
+                    place("Rack upright", (px+dx, py, 1.25), (.14, 1.45, 2.5), "Orange")
             else:
                 place("Service cabinet", (px, py, 1.15), (2.3, 1.4, 2.3), "Deck")
                 place("Tool drawer", (px, py, 1.36), (2.35, 1.43, .14), "Orange", solid=False)
@@ -212,6 +233,27 @@ def building(title, x, y, yaw, length, width, height, door):
 building("01 Signals", 39, -25, 0, 30, 17, 4.8, 4.8)
 building("02 Barracks", 7, 43, -90, 29, 13, 4.0, 4.2)
 building("03 Motor pool", -48, -17, 90, 35, 21, 5.8, 8.0)
+building("04 Power house", 40, 7, 0, 24, 14, 4.8, 5.2, bridge_x=-6)
+building("05 Infirmary", -29, 59, -90, 25, 13, 3.9, 4.2)
+building("06 Cold store", 39, -65, 90, 30, 18, 5.2, 6.5)
+
+group = "04 Power house"
+for x in (44, 48):
+    block("Exhaust plinth", (x, 7, 5.5), (2.5, 2.5, .7), "Deck")
+    block("Flue", (x, 7, 8.1), (1.25, 1.25, 5), "Steel", mesh="Cylinder")
+    block("Flue band", (x, 7, 9.5), (1.31, 1.31, .7), "Orange", mesh="Cylinder")
+    block("Rain cap", (x, 7, 10.62), (1.7, 1.7, .22), "Deck", mesh="Cylinder")
+
+# A second route between the buildings runs above the open service lane.
+group = "Signals bridge"
+block("Bridge deck", (34, -8.25, 5.0), (4.4, 17.6, .36), "Deck")
+for x in (31.9, 36.1):
+    block("Bridge handrail", (x, -8.25, 6.22), (.13, 16.8, .14), "Orange")
+    block("Bridge knee rail", (x, -8.25, 5.71), (.09, 16.8, .10), "Steel")
+    for y in (-16.5, -12.4, -8.25, -4.1, 0):
+        block("Rail upright", (x, y, 5.7), (.13, .13, 1.05), "Steel")
+    for y in (-13, -3.5):
+        block("Bridge pier", (x, y, 2.45), (.55, .65, 4.9), "Cladding")
 
 # Offset triangular panels over a dark inner shell make the radome readable across the yard.
 group = "01 Signals"
@@ -246,13 +288,55 @@ for i in range(12):
     block("Apron edge marker", (9.6*math.cos(a), -4+9.6*math.sin(a), .1), (.22, 2.1, .025),
           "Orange", i*30, solid=False)
 
-for x, y, yaw in ((-23, 19, 0), (57, 24, 90), (-51, 47, 0), (13, -58, 90), (65, -56, 0), (-67, -63, 0)):
+def container(x, y, yaw, base):
+    block("ISO stores", (x, y, base+1.3), (11.8, 2.5, 2.6), "Cladding", yaw)
+    block("Snow lid", (x, y, base+2.68), (11.9, 2.6, .16), "Snow", yaw)
+    for dx in (-5.5, 0, 5.5):
+        block("Container rib", local(x, y, yaw, (dx, 0, base+1.3)), (.18, 2.6, 2.62), "Deck", yaw)
+
+
+group = "Freight courts"
+for x, y, yaw, stacked in (
+        (-23, 19, 0, False), (57, 24, 90, True), (-51, 47, 0, False),
+        (13, -58, 90, False), (65, -56, 0, True), (-67, -63, 0, False),
+        (47, 79, 0, True), (-71, 76, 90, True), (-24, -81, 0, True),
+        (82, -75, 90, False), (-80, 2, 90, True)):
     for dy in (-3.2, 3.2):
-        p = local(x, y, yaw, (0, dy, 1.3))
-        block("ISO stores", p, (11.8, 2.5, 2.6), "Cladding", yaw)
-        block("Snow lid", (p[0], p[1], 2.68), (11.9, 2.6, .16), "Snow", yaw)
-        for dx in (-5.5, 0, 5.5):
-            block("Container rib", local(x, y, yaw, (dx, dy, 1.3)), (.18, 2.6, 2.62), "Deck", yaw)
+        cx, cy, _ = local(x, y, yaw, (0, dy, 0))
+        container(cx, cy, yaw, 0)
+        if stacked and dy > 0:
+            container(cx, cy, yaw, 2.76)
+
+# Each crane straddles a through lane. Freight sits against one side to leave
+# both a sheltered route under the beam and a route around the outside.
+for x, y, yaw in ((69, 56, 0), (-68, 35, 90), (-63, -46, 0), (75, -22, 90), (-18, -29, 0)):
+    def crane(label, p, size, mat):
+        block(label, local(x, y, yaw, p), size, mat, yaw)
+    for side in (-1, 1):
+        for dx in (-8, 8):
+            crane("Crane footing", (dx, side*5, .32), (2.2, 1.7, .64), "Cladding")
+            crane("Portal column", (dx, side*5, 2.8), (.64, .64, 5.6), "Steel")
+        crane("Runway beam", (0, side*5, 5.6), (18.6, .54, .72), "Orange")
+    crane("Moving bridge", (2.5, 0, 6.15), (1.05, 10.9, .62), "Deck")
+    crane("Hoist", (2.5, -1.4, 5.51), (1.55, 1.65, .84), "Orange")
+    crane("Freight skid", (-2.5, 3, .9), (7.2, 2.45, 1.8), "Deck")
+    crane("Wrapped machinery", (-2.9, 3, 2.48), (5.6, 2.2, 1.36), "Ice")
+
+# Split stacks make small pockets along the routes between the larger yards.
+group = "Apron stores"
+for x, y, yaw, tiers in (
+        (18, -3, 0, 2), (-14, 8, 20, 1), (1, 17, 0, 2), (6, -24, -15, 1),
+        (-28, -7, 90, 2), (22, 29, 15, 1), (-7, 42, 90, 2), (48, 42, 0, 2),
+        (-43, 22, 0, 2), (-40, -50, 90, 1), (18, -45, 0, 2), (69, -4, 90, 1),
+        (-4, 79, 0, 2), (64, 77, 0, 2), (-78, -32, 90, 1), (-50, -82, 0, 2)):
+    for dx, count in ((-1.9, tiers), (1.9, 1)):
+        for tier in range(count):
+            base = tier*1.42
+            block("Supply crate", local(x, y, yaw, (dx, 0, base+.66)), (3.55, 2.45, 1.32), "Deck", yaw)
+            block("Insulated lid", local(x, y, yaw, (dx, 0, base+1.37)), (3.58, 2.5, .1), "Ice", yaw)
+            for strap in (-1.05, 1.05):
+                block("Cargo strap", local(x, y, yaw, (dx+strap, 0, base+.72)),
+                      (.14, 2.53, 1.42), "Orange", yaw, solid=False)
 
 group = "Fuel point"
 for y in (-48, -59):
@@ -261,6 +345,27 @@ for y in (-48, -59):
     block("Snow cap", (-25, y, 4.85), (6.6, 6.6, .18), "Snow", mesh="Cylinder")
 
 group = "Snow lanes"
+# The plow leaves a steep cut on one face and a longer slope on the other.
+# The mesh uses centimetres like the engine primitives, with its pivot at ground level.
+toe = [(-50,-12,0), (-35,-42,0), (16,-50,0), (47,-26,0),
+       (50,15,0), (29,48,0), (-24,44,0), (-47,23,0)]
+crest = [(-38,8,34), (-24,8,71), (15,6,86), (34,9,52),
+         (35,18,47), (21,26,77), (-19,25,72), (-36,17,44)]
+faces = []
+for i in range(len(toe)):
+    j = (i+1) % len(toe)
+    faces.extend([(toe[i], crest[i], toe[j]), (toe[j], crest[i], crest[j]),
+                  ((0, 15, 100), crest[j], crest[i]), ((0, 0, 0), toe[i], toe[j])])
+meshes["Snowbank"] = faceted_mesh("Snowbank", faces, collision=True)
+for x, y, yaw, length, height in (
+        (-11, -18, -20, 11, 1.4), (13, 18, 5, 10, 1.45), (-28, 4, -55, 14, 1.9),
+        (27, -41, 12, 15, 1.8), (24, 61, 65, 18, 2.1), (-14, 51, 85, 14, 1.6),
+        (-46, 60, 15, 17, 1.8), (-34, -36, -20, 12, 1.5), (-42, -63, 80, 18, 2.0),
+        (-76, -78, -20, 20, 2.2), (1, -70, 82, 14, 1.9), (67, -68, -25, 18, 2.0),
+        (79, 13, 75, 17, 1.8), (40, 56, -30, 13, 1.7), (0, 88, 10, 22, 2.15),
+        (-80, 54, 60, 17, 1.9), (80, 82, 15, 16, 2.0)):
+    block("Plowed snowbank", (x, y, -.05), (length, 5.2, height), "Snow", yaw, mesh="Snowbank")
+
 for x, y, yaw in ((18, 10, 0), (-18, -9, 90), (33, 52, 90), (2, -36, 0),
                   (-65, 16, 0), (75, 0, 90), (-9, 68, 0), (-3, -79, 0)):
     block("Jersey barrier", (x, y, .7), (6.8, .95, 1.4), "Deck", yaw)

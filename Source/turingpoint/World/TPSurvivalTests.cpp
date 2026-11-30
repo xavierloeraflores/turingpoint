@@ -52,8 +52,18 @@ bool FTPSurvivalTest::RunTest(const FString& Parameters)
 	}
 	TestEqual(TEXT("Eight perimeter approaches"), IngressCount, 8);
 	for (FVector Goal : {FVector(3200,-2500,20), FVector(3200,-2500,525), FVector(700,4300,20),
-		FVector(700,4300,445), FVector(-4800,-1700,20), FVector(-4800,-1700,625)})
+		FVector(700,4300,445), FVector(-4800,-1700,20), FVector(-4800,-1700,625),
+		FVector(4000,700,20), FVector(4000,700,525), FVector(-2900,5900,20), FVector(-2900,5900,435),
+		FVector(3900,-6500,20), FVector(3900,-6500,565), FVector(3400,-825,15), FVector(3400,-825,525),
+		FVector(6900,5600,15), FVector(-6800,3500,15), FVector(-6300,-4600,15),
+		FVector(7500,-2200,15), FVector(-1800,-2900,15)})
 		CheckRoute(Goal);
+
+	const FVector PowerRoof(3400,300,525);
+	const auto* Crossing = UNavigationSystemV1::FindPathToLocationSynchronously(World, FVector(3400,-2000,525), PowerRoof);
+	TestTrue(TEXT("Signals and power roofs connect directly over the service lane"),
+		Crossing && Crossing->IsValid() && !Crossing->IsPartial() && FVector::Dist(Crossing->PathPoints.Last(), PowerRoof) < 80 &&
+		Crossing->GetPathLength() < 2800 && !Crossing->PathPoints.ContainsByPredicate([](const FVector& P) { return P.Z < 500; }));
 
 	if (!TestTrue(TEXT("Client connects"), Worlds.CreateAndConnectClient())) return false;
 	auto* PC = Worlds.GetServerPlayerControllerOfClient(0);
