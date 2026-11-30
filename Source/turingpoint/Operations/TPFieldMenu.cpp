@@ -40,7 +40,7 @@ namespace
 
 	TSharedRef<SButton> Button(const FString& Text, TFunction<void()> Run, bool bSelected = false)
 	{
-		return SNew(SButton).ButtonStyle(&FlatButton()).HAlign(HAlign_Fill)
+		return SNew(SButton).PressMethod(EButtonPressMethod::ButtonPress).ButtonStyle(&FlatButton()).HAlign(HAlign_Fill)
 			.ButtonColorAndOpacity(bSelected ? Orange : Tile).ContentPadding(FMargin(14, 9))
 			.OnClicked_Lambda([Run = MoveTemp(Run)] { Run(); return FReply::Handled(); })
 			[ Label(Text, 15, Charcoal) ];
@@ -50,7 +50,7 @@ namespace
 void STPFieldMenu::Construct(const FArguments& Args)
 {
 	Owner = Args._Controller;
-	Heading = Label(TEXT(""), 43, Charcoal);
+	Heading = Label(TEXT(""), 54, Charcoal);
 	Register = Caption(TEXT(""));
 	Summary = Caption(TEXT(""), Stock);
 	Banner = Label(TEXT(""), 13, Charcoal, true);
@@ -58,7 +58,7 @@ void STPFieldMenu::Construct(const FArguments& Args)
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Pages); ++Index)
 	{
 		const auto Tab = static_cast<ETPFieldPage>(Index);
-		auto TabButton = SNew(SButton).ButtonStyle(&FlatButton()).ButtonColorAndOpacity(Charcoal)
+		auto TabButton = SNew(SButton).PressMethod(EButtonPressMethod::ButtonPress).ButtonStyle(&FlatButton()).ButtonColorAndOpacity(Charcoal)
 			.ContentPadding(FMargin(9, 7)).OnClicked_Lambda([this, Tab] { SelectPage(Tab); return FReply::Handled(); })
 			[ SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[ Caption(Pages[Index], Stock) ]
@@ -68,6 +68,7 @@ void STPFieldMenu::Construct(const FArguments& Args)
 		Nav->AddSlot()[ TabButton ];
 		Tabs.Add(TabButton);
 	}
+	ManageItems = Button(TEXT("Manage items"), [this] { SelectPage(ETPFieldPage::Inventory); });
 	auto Close = Button(TEXT("[ TAB ]   Close"), [this] { if (Owner.IsValid()) Owner->ToggleDirector(); });
 	Tabs.Add(Close);
 	ChildSlot[ Fill(Stock, SNew(SVerticalBox)
@@ -75,17 +76,18 @@ void STPFieldMenu::Construct(const FArguments& Args)
 		[ Fill(Charcoal, SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 20, 0)[ Caption(TEXT("//  TURING POINT"), Orange) ]
 			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[ Nav ]
-			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Summary.ToSharedRef() ], FMargin(30, 8)) ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(32, 14, 32, 0)[ Register.ToSharedRef() ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(32, 1, 32, 9)[ Heading.ToSharedRef() ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(32, 0)[ Rule(Charcoal) ]
-		+ SVerticalBox::Slot().FillHeight(1).Padding(32, 12)[ SAssignNew(Scroll, SScrollBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Summary.ToSharedRef() ], FMargin(44, 15)) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(44, 14, 44, 0)[ Register.ToSharedRef() ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(44, 1, 44, 9)[ Heading.ToSharedRef() ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(44, 0)[ Rule(Charcoal) ]
+		+ SVerticalBox::Slot().FillHeight(1).Padding(44, 12)[ SAssignNew(Scroll, SScrollBox)
 			.ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
 			+ SScrollBox::Slot()[ SAssignNew(Body, SVerticalBox) ] ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(32, 0)[ Banner.ToSharedRef() ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(32, 0)[ Rule(Charcoal) ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(32, 7)[ SNew(SHorizontalBox)
+		+ SVerticalBox::Slot().AutoHeight().Padding(44, 0)[ Banner.ToSharedRef() ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(44, 0)[ Rule(Charcoal) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(44, 7)[ SNew(SHorizontalBox)
 			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[ Caption(TEXT("Q / E   Page      Up / Down   Select      Enter   Use      Esc   Back")) ]
+			+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 8, 0)[ ManageItems.ToSharedRef() ]
 			+ SHorizontalBox::Slot().AutoWidth()[ Close ] ]) ];
 }
 
@@ -200,6 +202,7 @@ void STPFieldMenu::Rebuild(bool bResetScroll)
 	Actions.Reset();
 	ActionOrder.Reset();
 	Body->ClearChildren();
+	ManageItems->SetVisibility(Page == ETPFieldPage::Armory && !bWeaponDetails ? EVisibility::Visible : EVisibility::Collapsed);
 	Register->SetText(FText::FromString(Page == ETPFieldPage::Armory ?
 		(bWeaponDetails ? TEXT("WEAPON DETAILS") : TEXT("EQUIPMENT REGISTER")) : TEXT("FIELD DIRECTOR")));
 	Heading->SetText(FText::FromString(Pages[static_cast<int32>(Page)]));

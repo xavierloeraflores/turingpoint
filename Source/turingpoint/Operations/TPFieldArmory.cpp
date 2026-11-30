@@ -31,11 +31,14 @@ namespace
 			const bool bPortrait = Args._Body != nullptr;
 			const FLinearColor Background = bPortrait ? Charcoal : Stock;
 			Viewport.Reset(NewObject<UViewport>());
-			Viewport->SetBackgroundColor(Background);
+			// The scene viewport applies display gamma before Slate composites its texture.
+			Viewport->SetBackgroundColor(FLinearColor(FMath::Pow(Background.R, 2.2f),
+				FMath::Pow(Background.G, 2.2f), FMath::Pow(Background.B, 2.2f)));
 			auto ModelView = Viewport->TakeWidget();
 			Viewport->SetLightIntensity(4.f);
 			Viewport->SetSkyIntensity(1.5f);
 			Viewport->SetShowFlag(TEXT("EyeAdaptation"), false);
+			Viewport->SetShowFlag(TEXT("Tonemapper"), false);
 			auto* Actor = Viewport->Spawn(AActor::StaticClass());
 			if (Actor && bPortrait)
 			{
@@ -48,8 +51,8 @@ namespace
 				Mesh->SetWorldRotation(FRotator(0, -90, 0));
 				if (Args._Idle) Mesh->PlayAnimation(Args._Idle, true);
 				const auto Bounds = Mesh->Bounds;
-				const FVector Target = Bounds.Origin + FVector::UpVector * Bounds.BoxExtent.Z * .40;
-				const FVector Camera = Target + FVector(.92, .38, .03) * Bounds.BoxExtent.Z * .94;
+				const FVector Target = Bounds.Origin + FVector::UpVector * Bounds.BoxExtent.Z * .53;
+				const FVector Camera = Target + FVector(.84, .54, .03) * Bounds.BoxExtent.Z * .75;
 				Viewport->SetViewLocation(Camera);
 				Viewport->SetViewRotation((Target - Camera).Rotation());
 			}
@@ -73,7 +76,7 @@ namespace
 				auto* Light = NewObject<UPointLightComponent>(Actor);
 				Light->SetMobility(EComponentMobility::Movable);
 				Light->SetUseInverseSquaredFalloff(false);
-				Light->SetIntensity(3.f);
+				Light->SetIntensity(1.8f);
 				Light->SetAttenuationRadius(650.f);
 				Light->SetCastShadows(false);
 				Light->RegisterComponent();
@@ -188,11 +191,11 @@ void STPFieldMenu::Armory()
 		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[ ScaleMarks() ]
 		+ SVerticalBox::Slot().FillHeight(1).Padding(0, 4)[ Model ]
 		+ SVerticalBox::Slot().AutoHeight()[ Primary ]
-		+ SVerticalBox::Slot().AutoHeight().Padding(0, 9, 0, 0)[ Control(TEXT("inspect"), TEXT("Inspect weapon"),
+		+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Right).Padding(0, 9, 0, 0)[ Control(TEXT("inspect"), TEXT("Inspect weapon"),
 			[this] { bWeaponDetails = true; Rebuild(true); }) ];
 	Row->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(1)[ Fill(Hairline, SNullWidget::NullWidget) ] ];
 	Row->AddSlot().FillWidth(.45f).Padding(16, 0, 0, 0)[ Inspection ];
 	Body->AddSlot().AutoHeight()[ Row ];
-	Body->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0, 10)[ Control(TEXT("items"), TEXT("Manage items"),
-		[this] { SelectPage(ETPFieldPage::Inventory); }) ];
+	Actions.Add(TEXT("items"), ManageItems);
+	ActionOrder.Add(TEXT("items"));
 }

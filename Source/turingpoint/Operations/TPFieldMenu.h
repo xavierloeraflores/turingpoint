@@ -31,6 +31,7 @@ private:
 	TSharedPtr<SScrollBox> Scroll;
 	TSharedPtr<STextBlock> Heading, Banner, Summary, Register;
 	TArray<TSharedPtr<SWidget>> Tabs;
+	TSharedPtr<SWidget> ManageItems;
 	TMap<FString, TSharedPtr<SWidget>> Actions;
 	TArray<FString> ActionOrder;
 	ETPFieldPage Page = ETPFieldPage::Armory;

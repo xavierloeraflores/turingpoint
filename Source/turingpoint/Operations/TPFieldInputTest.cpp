@@ -165,9 +165,11 @@ bool FTPFieldInputTest::RunTest(const FString& Parameters)
 		for (int32 Step = 0; Step < 6; ++Step)
 		{
 			auto Focus = FSlateApplication::Get().GetUserFocusedWidget(User->GetUserIndex());
-			if (Focus && HasVisibleLabel(Focus.ToSharedRef(), TEXT("Inspect weapon"))) break;
+			if (Focus && Focus->GetType() == TEXT("SButton") && HasVisibleLabel(Focus.ToSharedRef(), TEXT("Inspect weapon"))) break;
 			Press(Controller, EKeys::Gamepad_DPad_Down);
 		}
+		const auto FocusedButton = FSlateApplication::Get().GetUserFocusedWidget(User->GetUserIndex());
+		TestTrue(TEXT("D-pad focuses Inspect weapon"), FocusedButton && FocusedButton->GetType() == TEXT("SButton") && HasVisibleLabel(FocusedButton.ToSharedRef(), TEXT("Inspect weapon")));
 		Press(Controller, EKeys::Gamepad_FaceButton_Bottom);
 		TestTrue(TEXT("Inspection opens weapon details"), HasVisibleLabel(Field->TakeWidget(), TEXT("WEAPON DETAILS")));
 		if (bCapture) FScreenshotRequest::RequestScreenshot(TEXT("ExpeditionWeaponDetails"), true, false);
