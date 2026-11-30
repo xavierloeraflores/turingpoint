@@ -202,7 +202,11 @@ void UTPGrayboxLayout::FaceLabels(const FVector& Viewer)
 		const FVector Offset = Viewer-Sign->GetComponentLocation();
 		const bool bNear = Offset.SizeSquared() < FMath::Square(2700.f);
 		Sign->SetVisibility(bNear);
-		if (bNear) Sign->SetWorldRotation(FRotator(0, Offset.Rotation().Yaw, 0));
+		if (bNear)
+		{
+			Sign->SetWorldSize(FMath::Clamp(Offset.Size() * .035f, 5.f, 27.f));
+			Sign->SetWorldRotation(FRotator(0, Offset.Rotation().Yaw, 0));
+		}
 	}
 }
 

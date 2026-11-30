@@ -27,7 +27,7 @@ namespace
 
 	TSharedRef<SButton> Button(const FString& Text, TFunction<void()> Run, bool bSelected = false)
 	{
-		return SNew(SButton).HAlign(HAlign_Left)
+		return SNew(SButton).HAlign(HAlign_Fill)
 			.ButtonColorAndOpacity(bSelected ? FLinearColor(.11f, .32f, .28f) : Surface)
 			.ContentPadding(FMargin(12, 6))
 			.OnClicked_Lambda([Run = MoveTemp(Run)] { Run(); return FReply::Handled(); })

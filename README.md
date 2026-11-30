@@ -4,6 +4,8 @@ A first-person, multiplayer action RPG set in the infrastructure left behind aft
 
 ## Run the game
 
+For a staged Windows build, open `Saved/StagedBuilds/Windows/turingpoint.exe`. Keep the executable alongside its `Engine` and `turingpoint` folders.
+
 Use Unreal Engine 5.8, the Visual Studio components in `.vsconfig`, and Git LFS for the binary assets. Run `git lfs pull` after cloning. From the project directory in PowerShell, build the editor target and launch the game.
 
 ```powershell
@@ -48,7 +50,13 @@ The included online subsystem uses LAN discovery. The default server profile bac
 
 ## Visual and weapon benchmarks
 
-Playable destinations use primitive geometry. The separate **Continuity Vault** review map is at `/Game/Benchmarks/ContinuityVault/ContinuityVault`; open it in the editor and play to use the review camera. The **Arc Lance** is the third weapon slot. Equip it to inspect the animated field discharge, handling and recharge audio. The Pulse Carbine and Scattercaster use placeholder assets. Detailed playable environments and further production weapons each require explicit approval of the corresponding benchmark.
+Playable destinations use primitive geometry. To review **Continuity Vault**, open `/Game/Benchmarks/ContinuityVault/ContinuityVault` in the editor and press Play, or launch the staged review map directly.
+
+```powershell
+& '.\Saved\StagedBuilds\Windows\turingpoint.exe' '/Game/Benchmarks/ContinuityVault/ContinuityVault'
+```
+
+The **Arc Lance** occupies the third weapon slot. Equip it in Transit Exchange to inspect the animated field discharge, handling and recharge audio. The Pulse Carbine and Scattercaster use placeholder assets. Detailed playable environments and further production weapons each require explicit approval of the corresponding benchmark. [Vault in the packaged game](Art/Source/ContinuityVault/ContinuityVault-InGame.png) · [Arc Lance in first person](Art/Source/ArcLance/ArcLance-InGame.png) · [Arc Lance side view](Art/Source/ArcLance/ArcLance.jpg)
 
 Source scenes, review renders, 1K PBR textures and original audio live in `Art/Source`. Unreal assets live in `Content/Benchmarks`. To rebuild the libraries, run `Art/Source/surfaces_and_sound.py` with Python, NumPy and Pillow, run Blender in background mode with `--python Art/Source/benchmarks.py`, then run the editor's PythonScript commandlet with `Tools/Art/import_benchmarks.py`. Enable PythonScriptPlugin and EditorScriptingUtilities and set `Interchange.FeatureFlags.Import.FBX=0` for the legacy FBX import options used by the script.
 
@@ -57,5 +65,13 @@ Source scenes, review renders, 1K PBR textures and original audio live in `Art/S
 Run the `TuringPoint` group in Unreal's Session Frontend automation panel, or run the suites unattended.
 
 ```powershell
-& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project -unattended -NullRHI -NoSound '-ExecCmds=Automation RunTests TuringPoint' '-TestExit=Automation Test Queue Empty'
+& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project /Engine/Maps/Entry -unattended -NullRHI -NoSound '-ExecCmds=Automation RunTests TuringPoint' '-TestExit=Automation Test Queue Empty'
+```
+
+To exercise the director in a rendered viewport, launch the default map with `-game -unattended "-ExecCmds=Automation RunTests TuringPoint.Expedition.FieldDirector" "-TestExit=Automation Test Queue Empty"`. Add `-TPFieldScreenshots` to save the HUD and director under `Saved/Screenshots`. From a solo client, `-TPDiscoveryPort=<game port>` also tests discovery of a dedicated test hub and reconnects after launching Last Dispatch. Give the client and server the same test beacon port with `-ini:Engine:[LANSession]:LanAnnouncePort=18794`.
+
+To verify benchmark scale, LODs, materials, review lighting and separation from the playable map, run the asset check.
+
+```powershell
+& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project -run=PythonScript "-script=$((Resolve-Path Tools/Art/verify_benchmarks.py).Path)" '-EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities' -unattended -NullRHI
 ```

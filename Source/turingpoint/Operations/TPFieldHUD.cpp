@@ -185,7 +185,7 @@ void STPFieldHUD::Construct(const FArguments&)
 
 	ChildSlot.Padding(18)[ SNew(SOverlay)
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
-		[ SNew(SBox).MaxDesiredWidth(470)
+		[ SNew(SBox).WidthOverride(435)
 			[ Panel(SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
 				[ SAssignNew(Radar, STPFieldRadar) ]

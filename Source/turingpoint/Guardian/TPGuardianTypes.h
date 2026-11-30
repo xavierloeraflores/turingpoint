@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Curves/CurveVector.h"
 #include "TPGuardianTypes.generated.h"
 
 class UAnimationAsset;
@@ -60,6 +61,9 @@ struct FTPWeaponPresentation
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRotator ModelRotation = FRotator::ZeroRotator;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector HipOffset = FVector(25, 17, -18);
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) FVector AimedOffset = FVector(20, 0, -9);
+	// Additive first-person handling over normalized reload time, in cm and roll/pitch/yaw degrees.
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRuntimeVectorCurve ReloadTranslation;
+	UPROPERTY(EditAnywhere, BlueprintReadWrite) FRuntimeVectorCurve ReloadEuler;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<UMaterialInterface> ProjectileMaterial;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<UAnimationAsset> Idle;
 	UPROPERTY(EditAnywhere, BlueprintReadWrite) TObjectPtr<UAnimationAsset> Walk;

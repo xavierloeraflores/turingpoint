@@ -29,28 +29,21 @@ def import_asset(file, folder, options=None):
     return asset
 
 
-textures = {}
-for file in sorted((source/"Surfaces").glob("*.png")):
-    t = import_asset(file, shared)
-    if file.stem.endswith("Normal"):
-        t.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_NORMALMAP)
-        t.set_editor_property("flip_green_channel", True)
-        t.set_editor_property("srgb", False)
-    if file.stem.endswith("ORM"):
-        t.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_MASKS)
-        t.set_editor_property("srgb", False)
-    assets.save_loaded_asset(t)
-    textures[file.stem] = t
+def graph_nodes(mat):
+    # Some graphs are already referenced by the native weapon defaults when the editor opens.
+    existing = {(type(expr), expr.material_expression_editor_x, expr.material_expression_editor_y): expr
+                for expr in mel.get_material_expressions(mat)}
+    def node(kind, x, y):
+        return existing.get((kind,x,y)) or mel.create_material_expression(mat, kind, x, y)
+    return node
 
 
-def new_material(name, spec):
+def new_material(name, spec, textures):
     if assets.does_asset_exist(shared+"/M_"+name):
         mat = assets.load_asset(shared+"/M_"+name)
-        mel.delete_all_material_expressions(mat)
     else:
         mat = tools.create_asset("M_"+name, shared, ue.Material, ue.MaterialFactoryNew())
-    def node(kind, x, y):
-        return mel.create_material_expression(mat, kind, x, y)
+    node = graph_nodes(mat)
     def output(expr, pin, prop):
         if not mel.connect_material_property(expr, pin, prop):
             raise RuntimeError("Cannot wire material " + name)
@@ -90,20 +83,14 @@ def new_material(name, spec):
     return mat
 
 
-materials = {name:new_material(name,spec) for name,spec in library["materials"].items()}
-
-
 def make_arc_field():
     """Moving induction bands across the face of the Arc Lance discharge."""
     name = "M_ArcField"
     mat = assets.load_asset(lance+"/"+name) if assets.does_asset_exist(lance+"/"+name) else None
-    if mat:
-        mel.delete_all_material_expressions(mat)
-    else:
+    if not mat:
         mat = tools.create_asset(name, lance, ue.Material, ue.MaterialFactoryNew())
     mat.set_editor_property("shading_model", ue.MaterialShadingModel.MSM_UNLIT)
-    def node(kind, x, y):
-        return mel.create_material_expression(mat, kind, x, y)
+    node = graph_nodes(mat)
     def wire(src, pin, dst, socket):
         if not mel.connect_material_expressions(src, pin, dst, socket):
             raise RuntimeError("Cannot wire Arc field input " + socket)
@@ -140,36 +127,69 @@ def make_arc_field():
     assets.save_loaded_asset(mat, False)
 
 
-make_arc_field()
-models = {}
-for file in sorted(exchange.glob("SM_*.fbx")):
-    folder = lance if file.stem == "SM_ArcLance" else vault
-    opts = ue.FbxImportUI()
-    opts.automated_import_should_detect_type = False
-    opts.mesh_type_to_import = ue.FBXImportType.FBXIT_STATIC_MESH
-    opts.import_mesh, opts.import_materials, opts.import_textures = True,False,False
-    data = opts.static_mesh_import_data
-    data.combine_meshes, data.auto_generate_collision = True, True
-    data.normal_import_method = ue.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
-    mesh = import_asset(file,folder,opts)
-    for i, slot in enumerate(mesh.static_materials):
-        key = str(slot.material_slot_name)
-        mesh.set_material(i, materials[key])
-    if file.stem in ("SM_ContinuityRack","SM_PressureDoor","SM_TransferPedestal"):
-        nanite = meshes.get_nanite_settings(mesh)
-        nanite.enabled = True
-        meshes.set_nanite_settings(mesh,nanite,True)
-    elif folder == lance:
-        opts = ue.StaticMeshReductionOptions()
-        opts.reduction_settings = [ue.StaticMeshReductionSettings(p,s) for p,s in [(1.,1.),(.55,.4),(.22,.16)]]
-        meshes.set_lods(mesh,opts)
-        ue.log("Arc Lance bounds in cm: "+str(mesh.get_bounding_box()))
-    assets.save_loaded_asset(mesh,False)
-    models[file.stem] = mesh
+def import_library():
+    textures = {}
+    for file in sorted((source/"Surfaces").glob("*.png")):
+        t = import_asset(file, shared)
+        if file.stem.endswith("Normal"):
+            t.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_NORMALMAP)
+            t.set_editor_property("flip_green_channel", True)
+            t.set_editor_property("srgb", False)
+        if file.stem.endswith("ORM"):
+            t.set_editor_property("compression_settings", ue.TextureCompressionSettings.TC_MASKS)
+            t.set_editor_property("srgb", False)
+        assets.save_loaded_asset(t)
+        textures[file.stem] = t
 
-for file in sorted((source/"ArcLance").glob("*.wav")):
-    import_asset(file,lance)
+    materials = {name:new_material(name, spec, textures) for name,spec in library["materials"].items()}
+    make_arc_field()
+    for file in sorted(exchange.glob("SM_*.fbx")):
+        folder = lance if file.stem == "SM_ArcLance" else vault
+        opts = ue.FbxImportUI()
+        opts.automated_import_should_detect_type = False
+        opts.mesh_type_to_import = ue.FBXImportType.FBXIT_STATIC_MESH
+        opts.import_mesh, opts.import_materials, opts.import_textures = True,False,False
+        data = opts.static_mesh_import_data
+        data.combine_meshes, data.auto_generate_collision = True, True
+        data.normal_import_method = ue.FBXNormalImportMethod.FBXNIM_IMPORT_NORMALS
+        mesh = import_asset(file,folder,opts)
+        uses_nanite = file.stem in ("SM_FloodMains", "SM_TransferPedestal")
+        for i, slot in enumerate(mesh.static_materials):
+            key = str(slot.material_slot_name)
+            mat = materials[key]
+            if uses_nanite:
+                mel.set_base_material_usage(mat, ue.MaterialUsage.MATUSAGE_NANITE, True)
+                assets.save_loaded_asset(mat, False)
+            mesh.set_material(i, mat)
+        if uses_nanite:
+            nanite = meshes.get_nanite_settings(mesh)
+            nanite.enabled = True
+            meshes.set_nanite_settings(mesh,nanite,True)
+        elif file.stem in ("SM_ContinuityRack","SM_PressureDoor"):
+            # Keep the fine panel lettering intact throughout the review corridor.
+            nanite = meshes.get_nanite_settings(mesh)
+            nanite.enabled = False
+            meshes.set_nanite_settings(mesh,nanite,True)
+            lods = ue.StaticMeshReductionOptions()
+            lods.auto_compute_lod_screen_size = False
+            lods.reduction_settings = [ue.StaticMeshReductionSettings(p,s) for p,s in [(1.,1.),(.55,.065),(.25,.025)]]
+            meshes.set_lods(mesh,lods)
+        elif folder == lance:
+            opts = ue.StaticMeshReductionOptions()
+            opts.reduction_settings = [ue.StaticMeshReductionSettings(p,s) for p,s in [(1.,1.),(.55,.4),(.22,.16)]]
+            meshes.set_lods(mesh,opts)
+            ue.log("Arc Lance bounds in cm: "+str(mesh.get_bounding_box()))
+        assets.save_loaded_asset(mesh,False)
 
+    for file in sorted((source/"ArcLance").glob("*.wav")):
+        import_asset(file,lance)
+
+
+if "-TPBenchmarkLevelOnly" not in ue.SystemLibrary.get_command_line().split():
+    import_library()
+
+placed_meshes = {entry["mesh"] for entry in library["placements"]}
+models = {name: assets.load_asset(vault+"/"+name) for name in placed_meshes}
 levels = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
 actors = ue.get_editor_subsystem(ue.EditorActorSubsystem)
 map_path = vault + "/ContinuityVault"
@@ -203,8 +223,38 @@ for idx,(x,y,z,lumens,rgb) in enumerate([
     comp.set_editor_property("attenuation_radius",530)
     comp.set_editor_property("source_radius",14)
     comp.set_light_color(ue.LinearColor(*rgb,1))
+for name, position, target, power, width, height, reach, rgb in [
+        ("Portal daylight", (-830,80,180), (200,-40,120), 3600, 330, 200, 1500, (.71,.84,1)),
+        ("Service aisle bounce", (-160,205,205), (80,-260,100), 1050, 200, 120, 750, (.93,.85,.73))]:
+    pos = ue.Vector(*position)
+    facing = ue.MathLibrary.find_look_at_rotation(pos,ue.Vector(*target))
+    light = actors.spawn_actor_from_class(ue.RectLight,pos,facing)
+    light.tags = ["BenchmarkGenerated"]
+    light.set_actor_label(name)
+    comp = light.light_component
+    comp.set_mobility(ue.ComponentMobility.MOVABLE)
+    comp.set_editor_property("intensity_units",ue.LightUnits.LUMENS)
+    comp.set_editor_property("intensity",power)
+    comp.set_editor_property("source_width",width)
+    comp.set_editor_property("source_height",height)
+    comp.set_editor_property("attenuation_radius",reach)
+    comp.set_light_color(ue.LinearColor(*rgb,1))
 origin = ue.Vector(-785,191,157)
 rotation = ue.MathLibrary.find_look_at_rotation(origin,ue.Vector(550,-103,133))
+# Set the exposure for the service lighting so review captures are consistent from the first frame.
+volume = actors.spawn_actor_from_class(ue.PostProcessVolume,origin)
+volume.tags = ["BenchmarkGenerated"]
+volume.set_actor_label("Vault review exposure")
+volume.set_editor_property("unbound", True)
+settings = volume.get_editor_property("settings")
+for prop, value in (("auto_exposure_min_brightness", 3.0), ("auto_exposure_max_brightness", 3.0),
+                    ("auto_exposure_bias", 0.0)):
+    settings.set_editor_property("override_"+prop, True)
+    settings.set_editor_property(prop, value)
+volume.set_editor_property("settings", settings)
+start = actors.spawn_actor_from_class(ue.PlayerStart,ue.Vector(-995,191,157),rotation)
+start.tags = ["BenchmarkGenerated"]
+start.set_actor_label("Review arrival")
 camera = actors.spawn_actor_from_class(ue.CameraActor,origin,rotation)
 camera.tags = ["BenchmarkGenerated"]
 camera.set_actor_label("Vault review camera")

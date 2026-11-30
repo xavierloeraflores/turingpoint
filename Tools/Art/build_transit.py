@@ -3,16 +3,25 @@ import unreal as ue
 
 levels = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
 actors = ue.get_editor_subsystem(ue.EditorActorSubsystem)
+assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 package = "/Game/Operations/Transit"
-if not levels.new_level(package, is_partitioned_world=False):
+if assets.does_asset_exist(package):
+    if not levels.load_level(package):
+        raise RuntimeError("Could not open Transit")
+elif not levels.new_level(package, is_partitioned_world=False):
     raise RuntimeError("Could not create Transit")
 
 def place(actor_type, label, location, rotation=None):
-    actor = actors.spawn_actor_from_class(actor_type, ue.Vector(*location), rotation or ue.Rotator())
+    position, facing = ue.Vector(*location), rotation or ue.Rotator()
+    for existing in actors.get_all_level_actors():
+        if isinstance(existing, actor_type) and existing.get_actor_label() == label:
+            existing.set_actor_location_and_rotation(position, facing, False, True)
+            return existing
+    actor = actors.spawn_actor_from_class(actor_type, position, facing)
     actor.set_actor_label(label)
     return actor
 
-place(ue.PlayerStart, "Arrival", (0, 0, 115))
+place(ue.PlayerStart, "Arrival", (0, 0, 108))
 sun = place(ue.DirectionalLight, "Overcast daylight", (0, 0, 900), ue.Rotator(-8, -48, -36))
 sun.light_component.set_editor_property("intensity", 4.5)
 sky = place(ue.SkyLight, "Sky fill", (0, 0, 600))

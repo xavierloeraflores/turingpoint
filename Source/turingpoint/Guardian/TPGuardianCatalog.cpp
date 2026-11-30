@@ -52,6 +52,10 @@ void ATPGuardianCharacter::BuildCatalog()
 
 	FTPWeaponPresentation Rifle;
 	Rifle.Model = TemplateAsset<UStaticMesh>(TEXT("/Game/Weapons/Rifle/Meshes/SM_Rifle"));
+	// The template models point along +Y. The camera and generated benchmark point along +X.
+	Rifle.ModelRotation = FRotator(0.f, -90.f, 0.f);
+	Rifle.HipOffset = FVector(41.f, 14.f, -27.f);
+	Rifle.AimedOffset = FVector(46.f, 0.f, -19.5f);
 	Rifle.Idle = TemplateAsset<UAnimSequence>(TEXT("/Game/Characters/Mannequins/Anims/Rifle/MF_Rifle_Idle_ADS"));
 	Rifle.Walk = TemplateAsset<UAnimSequence>(TEXT("/Game/Characters/Mannequins/Anims/Rifle/Walk/MF_Rifle_Walk_Fwd"));
 	Rifle.Run = TemplateAsset<UAnimSequence>(TEXT("/Game/Characters/Mannequins/Anims/Rifle/Jog/MF_Rifle_Jog_Fwd"));
@@ -74,6 +78,8 @@ void ATPGuardianCharacter::BuildCatalog()
 	Scatter.Mode = ETPShotMode::ScatterTrace;
 	Scatter.Presentation = Rifle;
 	Scatter.Presentation.Model = TemplateAsset<UStaticMesh>(TEXT("/Game/Weapons/GrenadeLauncher/Meshes/SM_GrenadeLauncher"));
+	Scatter.Presentation.HipOffset = FVector(49.f, 18.f, -33.f);
+	Scatter.Presentation.AimedOffset = FVector(52.f, 0.f, -27.f);
 	Scatter.Pellets = 7;
 	Scatter.Capacity = 6;
 	Scatter.StartingReserve = 42;
@@ -93,6 +99,7 @@ void ATPGuardianCharacter::BuildCatalog()
 	if (auto* Model = BenchmarkAsset<UStaticMesh>(TEXT("/Game/Benchmarks/ArcLance/SM_ArcLance")))
 	{
 		Lance.Presentation.Model = Model;
+		Lance.Presentation.ModelRotation = FRotator::ZeroRotator;
 		Lance.Presentation.HipOffset = FVector(57.f, 19.f, -34.f);
 		Lance.Presentation.AimedOffset = FVector(55.f, 0.f, -28.f);
 	}
@@ -106,6 +113,23 @@ void ATPGuardianCharacter::BuildCatalog()
 	}
 	Lance.Presentation.ReloadSound = BenchmarkAsset<USoundBase>(TEXT("/Game/Benchmarks/ArcLance/SW_ArcCharge"));
 	Lance.Presentation.ProjectileMaterial = BenchmarkAsset<UMaterialInterface>(TEXT("/Game/Benchmarks/ArcLance/M_ArcField"));
+	// Bring the induction core into view, hold for the rising charge tone, then seat it.
+	auto AddRechargePose = [&Lance](float Time, FVector Translation, FVector Euler)
+	{
+		for (int32 Axis = 0; Axis < 3; ++Axis)
+		{
+			auto* Shift = Lance.Presentation.ReloadTranslation.GetRichCurve(Axis);
+			auto* Turn = Lance.Presentation.ReloadEuler.GetRichCurve(Axis);
+			Shift->SetKeyInterpMode(Shift->AddKey(Time, Translation[Axis]), RCIM_Cubic);
+			Turn->SetKeyInterpMode(Turn->AddKey(Time, Euler[Axis]), RCIM_Cubic);
+		}
+	};
+	AddRechargePose(0.f, FVector::ZeroVector, FVector::ZeroVector);
+	AddRechargePose(.16f, FVector(-5, -6, 5), FVector(-18, 12, -9));
+	AddRechargePose(.42f, FVector(-6, -8, 7), FVector(-13, 14, -12));
+	AddRechargePose(.67f, FVector(-3, -5, 4), FVector(-8, 8, -7));
+	AddRechargePose(.78f, FVector(2, -2, 1), FVector(4, -2, 1));
+	AddRechargePose(1.f, FVector::ZeroVector, FVector::ZeroVector);
 	Lance.Capacity = 4;
 	Lance.StartingReserve = 24;
 	Lance.Damage = 76.f;

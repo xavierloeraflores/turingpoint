@@ -130,7 +130,7 @@ void ATPActivityDirector::InitializeActivity(FName InActivityId, int32 InDifficu
 	{
 		CheckpointSector = 2;
 		ObjectiveLocation = Layout->Vendor();
-		ObjectiveText = TEXT("Transit Exchange  /  Visit the quartermaster, read the archive or select a destination");
+		ObjectiveText = TEXT("Visit the quartermaster, read the archive or select a destination");
 	}
 	ForceNetUpdate();
 }

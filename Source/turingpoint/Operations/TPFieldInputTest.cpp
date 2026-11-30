@@ -1,0 +1,150 @@
+#if WITH_EDITOR && WITH_DEV_AUTOMATION_TESTS
+
+#include "Operations/TPExpedition.h"
+#include "Operations/TPFieldInterface.h"
+#include "Operations/TPSessions.h"
+#include "Progression/TPProgressionComponent.h"
+#include "World/TPActivityDirector.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
+#include "Engine/Engine.h"
+#include "Engine/GameInstance.h"
+#include "Engine/LocalPlayer.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
+#include "Engine/World.h"
+#include "Framework/Application/SlateApplication.h"
+#include "Framework/Application/SlateUser.h"
+#include "InputKeyEventArgs.h"
+#include "Misc/AutomationTest.h"
+#include "Misc/CommandLine.h"
+#include "Tests/AutomationCommon.h"
+#include "UnrealClient.h"
+#include "Widgets/Text/STextBlock.h"
+
+namespace
+{
+	bool HasVisibleLabel(const TSharedRef<SWidget>& Widget, const FString& Text)
+	{
+		if (!Widget->GetVisibility().IsVisible()) return false;
+		if (Widget->GetType() == TEXT("STextBlock") && StaticCastSharedRef<STextBlock>(Widget)->GetText().ToString() == Text) return true;
+		FChildren* Children = Widget->GetChildren();
+		for (int32 Index = 0; Index < Children->Num(); ++Index)
+			if (HasVisibleLabel(Children->GetChildAt(Index), Text)) return true;
+		return false;
+	}
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTPFieldInputTest, "TuringPoint.Expedition.FieldDirector",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EngineFilter)
+
+bool FTPFieldInputTest::RunTest(const FString& Parameters)
+{
+	ATPExpeditionController* Controller = nullptr;
+	for (const auto& Context : GEngine->GetWorldContexts())
+	{
+		UWorld* World = Context.World();
+		if (World && World->WorldType == EWorldType::Game)
+			Controller = World->GetFirstPlayerController<ATPExpeditionController>();
+	}
+	if (!TestNotNull(TEXT("Local expedition controller"), Controller) ||
+		!TestNotNull(TEXT("Possessed expedition pawn"), Controller->GetPawn().Get())) return false;
+	TArray<UUserWidget*> Widgets;
+	UWidgetBlueprintLibrary::GetAllWidgetsOfClass(Controller, Widgets, UTPFieldInterface::StaticClass(), true);
+	if (!TestEqual(TEXT("One field interface in the game viewport"), Widgets.Num(), 1)) return false;
+	auto* Field = CastChecked<UTPFieldInterface>(Widgets[0]);
+	if (Field->IsMenuOpen()) Controller->ToggleDirector();
+	const bool bCapture = FParse::Param(FCommandLine::Get(), TEXT("TPFieldScreenshots"));
+	if (bCapture) FScreenshotRequest::RequestScreenshot(TEXT("ExpeditionHUD"), true, false);
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.3f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Controller]
+	{
+		Controller->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, EKeys::Gamepad_Special_Right, IE_Pressed, FPlatformTime::Cycles64()));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.5f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Controller, Field, bCapture]
+	{
+		Controller->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, EKeys::Gamepad_Special_Right, IE_Released, FPlatformTime::Cycles64()));
+		TestTrue(TEXT("Controller Menu button opens director"), Field->IsMenuOpen());
+		TestTrue(TEXT("Destination selector is visible"), HasVisibleLabel(Field->TakeWidget(), TEXT("Host a shared Transit Exchange")));
+		if (bCapture) FScreenshotRequest::RequestScreenshot(TEXT("ExpeditionDirector"), true, false);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.3f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Controller, Field]
+	{
+		const auto User = Controller->GetLocalPlayer()->GetSlateUser();
+		if (!TestTrue(TEXT("Local player owns Slate focus"), User.IsValid())) return true;
+		auto Press = [&](FKey Key)
+		{
+			const FKeyEvent Event(Key, FModifierKeysState(), User->GetUserIndex(), false, 0, 0);
+			FSlateApplication::Get().ProcessKeyDownEvent(Event);
+			FSlateApplication::Get().ProcessKeyUpEvent(Event);
+		};
+		Press(EKeys::Gamepad_RightShoulder);
+		TestTrue(TEXT("Bumper selects the fireteam roster"), HasVisibleLabel(Field->TakeWidget(), TEXT("Your fireteam")));
+		Press(EKeys::Gamepad_FaceButton_Right);
+		TestFalse(TEXT("Back button restores gameplay input"), Field->IsMenuOpen());
+		return true;
+	}));
+	// Run from a solo client with a dedicated test hub advertising on its own LAN beacon port.
+	// The explicit port prevents activity travel on an unrelated server discovered on the network.
+	int32 DedicatedPort = 0;
+	if (FParse::Value(FCommandLine::Get(), TEXT("TPDiscoveryPort="), DedicatedPort) && Controller->GetNetMode() == NM_Standalone)
+	{
+		UGameInstance* Game = Controller->GetGameInstance();
+		struct FTravelSnapshot { FGuid Team, Item; double Deadline = 0; bool bLaunched = false; };
+		auto Snapshot = MakeShared<FTravelSnapshot>();
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([Game, Snapshot]
+		{
+			Snapshot->Deadline = FPlatformTime::Seconds() + 35;
+			Game->GetSubsystem<UTPSessions>()->Matchmake(TEXT("Hub"));
+			return true;
+		}));
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Game, Snapshot, DedicatedPort]
+		{
+			UWorld* World = Game->GetWorld();
+			auto* PC = World ? World->GetFirstPlayerController<ATPExpeditionController>() : nullptr;
+			auto* State = PC ? PC->GetExpeditionState() : nullptr;
+			auto* Director = PC ? PC->GetDirector() : nullptr;
+			UNetDriver* Driver = World ? World->GetNetDriver() : nullptr;
+			UNetConnection* Server = Driver ? Driver->ServerConnection.Get() : nullptr;
+			if (Server && PC && !PC->HasAuthority() && Director && State && State->bLeadsFireteam &&
+				PC->GetPawn() && !State->Progression->GetProfile().Gear.IsEmpty() && Director->ActivityId == TEXT("Hub"))
+			{
+				if (!TestTrue(TEXT("LAN discovery joined the expected server"),
+					Server->LowLevelGetRemoteAddress(true).EndsWith(FString::Printf(TEXT(":%d"), DedicatedPort)))) return true;
+				Snapshot->Team = State->Fireteam;
+				Snapshot->Item = State->Progression->GetProfile().Gear[0].InstanceId;
+				PC->ServerLaunch(TEXT("Story"), 2);
+				Snapshot->bLaunched = true;
+				Snapshot->Deadline = FPlatformTime::Seconds() + 45;
+				return true;
+			}
+			if (FPlatformTime::Seconds() < Snapshot->Deadline) return false;
+			AddError(TEXT("Timed out joining the advertised hub. ") + Game->GetSubsystem<UTPSessions>()->Status);
+			return true;
+		}));
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Game, Snapshot]
+		{
+			if (!Snapshot->bLaunched) return true;
+			auto* World = Game->GetWorld();
+			auto* PC = World ? World->GetFirstPlayerController<ATPExpeditionController>() : nullptr;
+			auto* State = PC ? PC->GetExpeditionState() : nullptr;
+			auto* Director = PC ? PC->GetDirector() : nullptr;
+			if (World && World->GetNetMode() == NM_Client && Director && Director->ActivityId == TEXT("Story") &&
+				State && State->bLeadsFireteam && PC->GetPawn() && !State->Progression->GetProfile().Gear.IsEmpty())
+			{
+				TestEqual(TEXT("Destination retains the selected tier"), Director->Difficulty, 2);
+				TestEqual(TEXT("Fireteam is restored after network travel"), State->Fireteam, Snapshot->Team);
+				TestEqual(TEXT("Profile reopens with its existing gear"), State->Progression->GetProfile().Gear[0].InstanceId, Snapshot->Item);
+				return true;
+			}
+			if (FPlatformTime::Seconds() < Snapshot->Deadline) return false;
+			AddError(TEXT("Client did not return to the fireteam's story instance"));
+			return true;
+		}));
+	}
+	return true;
+}
+#endif

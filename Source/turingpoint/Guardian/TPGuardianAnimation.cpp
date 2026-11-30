@@ -18,7 +18,7 @@ void ATPGuardianCharacter::OnRep_Weapon()
 	WorldWeapon->SetStaticMesh(Style.Model);
 	ViewWeapon->SetRelativeScale3D(Style.ModelScale);
 	WorldWeapon->SetRelativeScale3D(Style.ModelScale);
-	WorldWeapon->SetRelativeRotation(Style.ModelRotation + FRotator(0.f, 90.f, -90.f));
+	WorldWeapon->SetRelativeRotation(FRotator(0.f, 90.f, -90.f).Quaternion() * Style.ModelRotation.Quaternion());
 	PlayingLocomotion.Reset();
 }
 
@@ -101,7 +101,7 @@ void ATPGuardianCharacter::Animate(float DeltaSeconds)
 	Kick = FMath::FInterpTo(Kick, 0.f, DeltaSeconds, 13.f);
 	if (!IsLocallyControlled())
 	{
-		WorldWeapon->SetRelativeRotation(Def->Presentation.ModelRotation + FRotator(Kick * 1.8f, 90.f, -90.f));
+		WorldWeapon->SetRelativeRotation(FRotator(Kick * 1.8f, 90.f, -90.f).Quaternion() * Def->Presentation.ModelRotation.Quaternion());
 		return;
 	}
 	AimAlpha = FMath::FInterpTo(AimAlpha, Stance.bAiming ? 1.f : 0.f, DeltaSeconds, 14.f);
@@ -114,7 +114,7 @@ void ATPGuardianCharacter::Animate(float DeltaSeconds)
 
 	FVector Offset = FMath::Lerp(Def->Presentation.HipOffset, Def->Presentation.AimedOffset, AimAlpha);
 	Offset += FVector(-Kick * 2.4f, Bob * FMath::Cos(BobPhase), Vertical);
-	FRotator Rotation = Def->Presentation.ModelRotation;
+	FRotator Rotation = FRotator::ZeroRotator;
 	Rotation.Pitch += Kick * 1.8f;
 	if (bBusy)
 	{
@@ -122,7 +122,12 @@ void ATPGuardianCharacter::Animate(float DeltaSeconds)
 		const float Phase = FMath::Sin(PI * Progress);
 		switch (CurrentAction)
 		{
-		case ETPGuardianAction::Reload: Offset.Z -= 10.f * Phase; Rotation.Roll += 48.f * Phase; break;
+		case ETPGuardianAction::Reload:
+			Offset.Z -= 10.f * Phase;
+			Rotation.Roll += 48.f * Phase;
+			Offset += Def->Presentation.ReloadTranslation.GetValue(Progress);
+			Rotation += FRotator::MakeFromEuler(Def->Presentation.ReloadEuler.GetValue(Progress));
+			break;
 		case ETPGuardianAction::Melee: Offset.X += 24.f * Phase; Rotation.Yaw -= 25.f * Phase; break;
 		case ETPGuardianAction::Equip: Offset.Z -= (1.f - Progress) * 18.f; break;
 		case ETPGuardianAction::Grenade:
@@ -133,5 +138,5 @@ void ATPGuardianCharacter::Animate(float DeltaSeconds)
 		default: break;
 		}
 	}
-	ViewWeapon->SetRelativeLocationAndRotation(Offset, Rotation);
+	ViewWeapon->SetRelativeLocationAndRotation(Offset, Rotation.Quaternion() * Def->Presentation.ModelRotation.Quaternion());
 }

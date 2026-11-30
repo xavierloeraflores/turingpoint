@@ -6,6 +6,8 @@
 #include "Camera/CameraActor.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
+#include "Engine/NetConnection.h"
+#include "Engine/NetDriver.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameSession.h"
 #include "GameFramework/GameStateBase.h"
@@ -216,7 +218,14 @@ void ATPExpeditionController::ClientRequestProfile_Implementation()
 	if (!IsLocalController() || !GetLocalPlayer()) return;
 	// Null LAN has no identity service. Persist a random, private capability per host and local seat.
 	// The capability travels only in this controller's RPC, never in a travel URL or public PlayerState.
-	const FString Host = GetWorld()->URL.Host.IsEmpty() ? TEXT("local") : GetWorld()->URL.Host.ToLower();
+	FString Host = TEXT("local");
+	if (!HasAuthority())
+	{
+		UNetDriver* Driver = GetWorld()->GetNetDriver();
+		if (!Driver || !Driver->ServerConnection) return;
+		Host = Driver->ServerConnection->LowLevelGetRemoteAddress(false).ToLower();
+		if (Host.IsEmpty()) return;
+	}
 	int32 Seat = GetLocalPlayer()->GetControllerId();
 	FParse::Value(FCommandLine::Get(),TEXT("TPUserIndex="),Seat);
 #if WITH_EDITOR
