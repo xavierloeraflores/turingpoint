@@ -1,4 +1,5 @@
 #include "Enemies/RevenantEnemy.h"
+#include "Enemies/RevenantAnimInstance.h"
 #include "Enemies/TPEnemyRound.h"
 #include "AIController.h"
 #include "Animation/AnimSequence.h"
@@ -10,6 +11,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/GameStateBase.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/RootMotionSource.h"
 #include "Kismet/GameplayStatics.h"
 #include "NavigationSystem.h"
 #include "Navigation/PathFollowingComponent.h"
@@ -19,6 +21,20 @@
 
 namespace
 {
+	constexpr float RollDistance = 175.f;
+	constexpr float RollTravelStart = .15f;
+	constexpr float RollTravelEnd = .82f;
+
+	bool IsAttack(ERevenantMotion Motion)
+	{
+		return Motion == ERevenantMotion::Attack || Motion == ERevenantMotion::AlternateAttack;
+	}
+
+	bool IsRoll(ERevenantMotion Motion)
+	{
+		return Motion == ERevenantMotion::RollLeft || Motion == ERevenantMotion::RollRight;
+	}
+
 	bool IsLivePlayer(const APawn* Pawn)
 	{
 		return IsValid(Pawn) && Pawn->IsPlayerControlled() && Pawn->CanBeDamaged() && !Pawn->ActorHasTag(TEXT("Dead"));
@@ -39,6 +55,8 @@ ARevenantEnemy::ARevenantEnemy()
 	bUseControllerRotationYaw = false;
 	GetCharacterMovement()->bOrientRotationToMovement = true;
 	GetCharacterMovement()->RotationRate = FRotator(0, 480, 0);
+	GetCharacterMovement()->GetNavAgentPropertiesRef().bCanCrouch = true;
+	GetCharacterMovement()->SetCrouchedHalfHeight(68.f);
 	GetCapsuleComponent()->InitCapsuleSize(30.f, 96.f);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Visibility, ECR_Ignore);
 	GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_GameTraceChannel1, ECR_Ignore);
@@ -104,7 +122,13 @@ void ARevenantEnemy::BeginPlay()
 	}
 	ApplyAppearance();
 	Health = Loadout->MaxHealth;
-	PlayMotion();
+	RoundsLeft = Loadout->MagazineSize;
+	if (HasAuthority() && Loadout->Idle)
+	{
+		Playback.StartedAt = ServerTime() - FMath::FRandRange(0.f, Loadout->Idle->GetPlayLength());
+	}
+	GetMesh()->SetAnimInstanceClass(URevenantAnimInstance::StaticClass());
+	OnRep_Playback();
 }
 
 void ARevenantEnemy::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -112,6 +136,7 @@ void ARevenantEnemy::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLi
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 	DOREPLIFETIME_CONDITION(ARevenantEnemy, Loadout, COND_InitialOnly);
 	DOREPLIFETIME(ARevenantEnemy, Playback);
+	DOREPLIFETIME(ARevenantEnemy, VisiblePlayer);
 }
 
 float ARevenantEnemy::ServerTime() const
@@ -128,38 +153,50 @@ void ARevenantEnemy::SetMotion(ERevenantMotion NewMotion)
 	}
 	Playback.Motion = NewMotion;
 	Playback.StartedAt = ServerTime();
-	PlayMotion();
+	const bool bLow = NewMotion == ERevenantMotion::Crouch || NewMotion == ERevenantMotion::Reload ||
+		IsRoll(NewMotion) || (NewMotion == ERevenantMotion::AlternateAttack && !Loadout->FireTimes.IsEmpty());
+	if (bLow) Crouch();
+	else UnCrouch();
+	OnRep_Playback();
 	ForceNetUpdate();
 }
 
-void ARevenantEnemy::PlayMotion()
+float ARevenantEnemy::GetMotionAge() const
 {
-	if (!Loadout)
-	{
-		return;
-	}
-	UAnimSequence* Clip = nullptr;
-	bool bLoop = false;
+	return FMath::Max(0.f, ServerTime() - Playback.StartedAt);
+}
+
+UAnimSequence* ARevenantEnemy::GetMotionClip() const
+{
+	if (!Loadout) return nullptr;
 	switch (Playback.Motion)
 	{
-	case ERevenantMotion::Idle: Clip = Loadout->Idle; bLoop = true; break;
-	case ERevenantMotion::Walk: Clip = Loadout->Walk; bLoop = true; break;
-	case ERevenantMotion::Attack: Clip = Loadout->Attack; break;
-	case ERevenantMotion::Flinch: Clip = Loadout->HitReaction; break;
-	case ERevenantMotion::Dead:
-		Clip = Loadout->Death;
+	case ERevenantMotion::Idle: return Loadout->Idle;
+	case ERevenantMotion::Walk: return Loadout->Walk;
+	case ERevenantMotion::Run: return Loadout->Run;
+	case ERevenantMotion::Sprint: return Loadout->Sprint;
+	case ERevenantMotion::Attack: return Loadout->Attack;
+	case ERevenantMotion::AlternateAttack: return Loadout->AlternateAttack;
+	case ERevenantMotion::Crouch: return Loadout->CrouchIdle;
+	case ERevenantMotion::Reload: return Loadout->Reload;
+	case ERevenantMotion::RollLeft: return Loadout->RollLeft;
+	case ERevenantMotion::RollRight: return Loadout->RollRight;
+	case ERevenantMotion::Trip: return Loadout->Trip;
+	case ERevenantMotion::Flinch: return Loadout->HitReaction;
+	case ERevenantMotion::Dead: return Loadout->Death;
+	}
+	return nullptr;
+}
+
+void ARevenantEnemy::OnRep_Playback()
+{
+	if (IsDefeated())
+	{
+		GetCharacterMovement()->RemoveRootMotionSource(TEXT("RevenantDodge"));
 		GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		GetMesh()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 		MuzzleLight->SetIntensity(0.f);
 		GetCharacterMovement()->DisableMovement();
-		break;
-	}
-	if (Clip)
-	{
-		GetMesh()->PlayAnimation(Clip, bLoop);
-		const float Length = FMath::Max(Clip->GetPlayLength(), KINDA_SMALL_NUMBER);
-		const float Age = FMath::Max(0.f, ServerTime() - Playback.StartedAt);
-		GetMesh()->SetPosition(bLoop ? FMath::Fmod(Age, Length) : FMath::Min(Age, Length));
 	}
 }
 
@@ -218,6 +255,7 @@ void ARevenantEnemy::Decide(float Now)
 			BestDistance = Distance;
 		}
 	}
+	VisiblePlayer = Visible;
 	if (Visible)
 	{
 		Target = Visible;
@@ -226,18 +264,19 @@ void ARevenantEnemy::Decide(float Now)
 		if (BestDistance <= FMath::Square(Loadout->AttackRange))
 		{
 			StopApproach();
-			SetActorRotation((LastSeenLocation - GetActorLocation()).GetSafeNormal2D().Rotation());
-			if (Now >= NextAttack)
+			const FVector Bearing = (LastSeenLocation - GetActorLocation()).GetSafeNormal2D();
+			if (Now >= NextAttack && FVector::DotProduct(GetActorForwardVector(), Bearing) > .96f)
 			{
 				bMadeContact = false;
 				ShotIndex = 0;
 				PreviousContact = GetMesh()->GetSocketLocation(Loadout->AttackSocket);
-				SetMotion(ERevenantMotion::Attack);
-				NextAttack = Now + Loadout->Attack->GetPlayLength() + Loadout->RecoveryTime;
+				SetMotion(bAlternateNext && Loadout->AlternateAttack ? ERevenantMotion::AlternateAttack : ERevenantMotion::Attack);
+				bAlternateNext = !bAlternateNext;
+				NextAttack = Now + GetMotionClip()->GetPlayLength() + Loadout->RecoveryTime;
 			}
 			else
 			{
-				SetMotion(ERevenantMotion::Idle);
+				SetMotion(Loadout->CrouchIdle && bAlternateNext ? ERevenantMotion::Crouch : ERevenantMotion::Idle);
 			}
 			return;
 		}
@@ -259,7 +298,31 @@ void ARevenantEnemy::Decide(float Now)
 		Target.Reset();
 		StopApproach();
 	}
-	SetMotion(GetVelocity().SizeSquared2D() > 25.f ? ERevenantMotion::Walk : ERevenantMotion::Idle);
+	const FVector Destination = bHuntPlayers && Nearest && !Visible ? Nearest->GetActorLocation() : LastSeenLocation;
+	UpdateGait(FVector::Dist2D(GetActorLocation(), Destination) - Loadout->AttackRange);
+}
+
+void ARevenantEnemy::UpdateGait(double DistanceBeyondRange)
+{
+	const float RunSpeed = Loadout->MoveSpeed;
+	const float WalkSpeed = Loadout->Run ? FMath::Clamp(.54f * RunSpeed, 90.f, 148.f) : RunSpeed;
+	// Hysteresis keeps a target hovering at a threshold from chattering between gaits.
+	const bool bSprint = Loadout->Sprint && DistanceBeyondRange > (Playback.Motion == ERevenantMotion::Sprint ? 670.f : 850.f);
+	const bool bRun = Loadout->Run && DistanceBeyondRange > (Playback.Motion == ERevenantMotion::Run ? 160.f : 240.f);
+	GetCharacterMovement()->MaxWalkSpeed = bSprint ? RunSpeed * 1.56f : bRun ? RunSpeed : WalkSpeed;
+	const double Speed = GetVelocity().Size2D();
+	if (Loadout->Sprint && Speed > RunSpeed * 1.10f) SetMotion(ERevenantMotion::Sprint);
+	else if (Loadout->Run && Speed > WalkSpeed * 1.08f) SetMotion(ERevenantMotion::Run);
+	else SetMotion(Speed > 5.f ? ERevenantMotion::Walk : ERevenantMotion::Idle);
+}
+
+void ARevenantEnemy::FaceTarget(float DeltaSeconds)
+{
+	if (!Target.IsValid()) return;
+	const float Yaw = GetActorRotation().Yaw;
+	const float Desired = (LastSeenLocation - GetActorLocation()).Rotation().Yaw;
+	const float TurnRate = IsAttack(Playback.Motion) ? 55.f : 320.f;
+	SetActorRotation(FRotator(0, FMath::FixedTurn(Yaw, Desired, TurnRate * DeltaSeconds), 0));
 }
 
 void ARevenantEnemy::Tick(float DeltaSeconds)
@@ -273,7 +336,7 @@ void ARevenantEnemy::Tick(float DeltaSeconds)
 	const float Age = Now - Playback.StartedAt;
 	if (GetNetMode() != NM_DedicatedServer && Now - LastShotFX > .07f)
 	{
-		const bool bCharging = Loadout->bChargeOptic && Playback.Motion == ERevenantMotion::Attack
+		const bool bCharging = Loadout->bChargeOptic && IsAttack(Playback.Motion)
 			&& !Loadout->FireTimes.IsEmpty() && Age < Loadout->FireTimes[0];
 		if (bCharging)
 		{
@@ -285,17 +348,27 @@ void ARevenantEnemy::Tick(float DeltaSeconds)
 	{
 		return;
 	}
-	if (Playback.Motion == ERevenantMotion::Attack)
+	const ERevenantMotion Motion = Playback.Motion;
+	if (IsAttack(Motion) || Motion == ERevenantMotion::Idle || Motion == ERevenantMotion::Crouch || Motion == ERevenantMotion::Reload)
 	{
-		AdvanceAttack(Age);
-		if (Age < Loadout->Attack->GetPlayLength())
+		FaceTarget(DeltaSeconds);
+	}
+	if (IsAttack(Motion) || IsRoll(Motion) || Motion == ERevenantMotion::Reload || Motion == ERevenantMotion::Trip || Motion == ERevenantMotion::Flinch)
+	{
+		if (IsAttack(Motion)) AdvanceAttack(Age);
+		if (IsRoll(Motion)) AdvanceRoll(Age);
+		if (Age < GetMotionClip()->GetPlayLength())
 		{
 			return;
 		}
+		if (Motion == ERevenantMotion::Reload) RoundsLeft = Loadout->MagazineSize;
 		SetMotion(ERevenantMotion::Idle);
+		NextDecision = Now;
 	}
-	if (Playback.Motion == ERevenantMotion::Flinch && Age < Loadout->HitReaction->GetPlayLength())
+	if (Loadout->MagazineSize > 0 && Loadout->Reload && RoundsLeft <= 0)
 	{
+		StopApproach();
+		SetMotion(ERevenantMotion::Reload);
 		return;
 	}
 	if (Now >= NextDecision)
@@ -358,6 +431,7 @@ void ARevenantEnemy::FireVolley()
 		return;
 	}
 	const FVector Muzzle = GetMesh()->GetSocketLocation(Loadout->AttackSocket);
+	if (Loadout->MagazineSize > 0 && Loadout->Reload && RoundsLeft <= 0) return;
 	const FVector Aim = AimPoint(Pawn) - Muzzle;
 	if (Aim.SizeSquared() > FMath::Square(Loadout->AttackRange + 100.f) || FVector::DotProduct(Aim.GetSafeNormal2D(), GetActorForwardVector()) < .75f)
 	{
@@ -368,6 +442,7 @@ void ARevenantEnemy::FireVolley()
 	{
 		return;
 	}
+	if (Loadout->MagazineSize > 0 && Loadout->Reload) --RoundsLeft;
 	MulticastShot();
 	for (int32 Pellet = 0; Pellet < Loadout->Pellets; ++Pellet)
 	{
@@ -391,12 +466,77 @@ void ARevenantEnemy::MulticastShot_Implementation()
 	}
 }
 
+bool ARevenantEnemy::TryRoll()
+{
+	auto* Movement = GetCharacterMovement();
+	if (!Loadout->RollLeft || !Loadout->RollRight || !Target.IsValid() ||
+		ServerTime() < NextDodge || !Movement->IsMovingOnGround()) return false;
+
+	const auto* Capsule = GetCapsuleComponent();
+	const FVector Start = GetActorLocation();
+	const float Height = Capsule->GetScaledCapsuleHalfHeight();
+	const FCollisionShape Clearance = FCollisionShape::MakeCapsule(Capsule->GetScaledCapsuleRadius(), Height - 2.f);
+	const FCollisionResponseParams Responses(Capsule->GetCollisionResponseToChannels());
+	const FCollisionQueryParams Query(SCENE_QUERY_STAT(RevenantDodge), false, this);
+	const FVector Side = GetActorRightVector() * (FMath::RandBool() ? 1.f : -1.f);
+	for (const FVector& Direction : {Side, -Side})
+	{
+		const FVector Travel = Direction * RollDistance;
+		if (GetWorld()->SweepTestByChannel(Start, Start + Travel, FQuat::Identity, Capsule->GetCollisionObjectType(),
+			Clearance, Query, Responses))
+			continue;
+
+		bool bHasFloor = true;
+		for (int32 Step = 1; Step <= 4; ++Step)
+		{
+			const FVector Foot = Start + Travel * (Step / 4.f) - FVector::UpVector * Height;
+			const FVector Margin = FVector::UpVector * Movement->MaxStepHeight;
+			FHitResult Ground;
+			if (!GetWorld()->LineTraceSingleByChannel(Ground, Foot + Margin, Foot - Margin, ECC_Visibility, Query) ||
+				!Movement->IsWalkable(Ground))
+			{
+				bHasFloor = false;
+				break;
+			}
+		}
+		if (!bHasFloor) continue;
+		StopApproach();
+		RollDirection = Direction;
+		bRollTravelling = false;
+		SetMotion(FVector::DotProduct(Direction, GetActorRightVector()) > 0 ? ERevenantMotion::RollRight : ERevenantMotion::RollLeft);
+		NextDodge = ServerTime() + 6.f;
+		return true;
+	}
+	return false;
+}
+
+void ARevenantEnemy::AdvanceRoll(float Age)
+{
+	const float Length = GetMotionClip()->GetPlayLength();
+	if (bRollTravelling || Age < Length * RollTravelStart || Age >= Length * RollTravelEnd) return;
+	bRollTravelling = true;
+	// CharacterMovement sweeps and replicates the displacement, including on simulated proxies.
+	auto Source = MakeShared<FRootMotionSource_MoveToForce>();
+	Source->InstanceName = TEXT("RevenantDodge");
+	Source->Priority = 500;
+	Source->AccumulateMode = ERootMotionAccumulateMode::Override;
+	Source->StartLocation = GetActorLocation();
+	Source->Duration = Length * RollTravelEnd - Age;
+	const float TravelFraction = Source->Duration / (Length * (RollTravelEnd - RollTravelStart));
+	Source->TargetLocation = Source->StartLocation + RollDirection * RollDistance * TravelFraction;
+	Source->bRestrictSpeedToExpected = true;
+	Source->FinishVelocityParams.Mode = ERootMotionFinishVelocityMode::SetVelocity;
+	Source->FinishVelocityParams.SetVelocity = FVector::ZeroVector;
+	GetCharacterMovement()->ApplyRootMotionSource(Source);
+}
+
 float ARevenantEnemy::TakeDamage(float Amount, const FDamageEvent& Event, AController* InstigatorController, AActor* Causer)
 {
 	if (!HasAuthority() || !Loadout || Amount <= 0.f || Health <= 0.f)
 	{
 		return 0.f;
 	}
+	bool bLegHit = false;
 	if (Event.IsOfType(FPointDamageEvent::ClassID))
 	{
 		const FHitResult& Hit = static_cast<const FPointDamageEvent&>(Event).HitInfo;
@@ -404,6 +544,8 @@ float ARevenantEnemy::TakeDamage(float Amount, const FDamageEvent& Event, AContr
 		{
 			Amount *= Loadout->HeadshotMultiplier;
 		}
+		bLegHit = Hit.Component.Get() == GetMesh() && (Hit.BoneName == TEXT("thigh_l") || Hit.BoneName == TEXT("thigh_r") ||
+			Hit.BoneName == TEXT("shin_l") || Hit.BoneName == TEXT("shin_r") || Hit.BoneName == TEXT("foot_l") || Hit.BoneName == TEXT("foot_r"));
 	}
 	const float Applied = Super::TakeDamage(Amount, Event, InstigatorController, Causer);
 	Health -= Applied;
@@ -419,11 +561,24 @@ float ARevenantEnemy::TakeDamage(float Amount, const FDamageEvent& Event, AContr
 		}
 		SetLifeSpan(8.f);
 	}
-	else if (Applied > 0.f && Loadout->HitReaction && ServerTime() >= NextStagger)
+	else if (Applied > 0.f && ServerTime() >= NextStagger && !IsRoll(Playback.Motion) && Playback.Motion != ERevenantMotion::Trip)
 	{
-		StopApproach();
-		SetMotion(ERevenantMotion::Flinch);
-		NextStagger = ServerTime() + 1.25f;
+		const bool bMovingFast = GetVelocity().Size2D() > Loadout->MoveSpeed * .85f;
+		const bool bTrip = Loadout->Trip && GetCharacterMovement()->IsMovingOnGround() && bMovingFast &&
+			(bLegHit || Applied >= Loadout->MaxHealth * .12f);
+		if (bTrip)
+		{
+			const FVector Momentum = GetVelocity();
+			StopApproach();
+			GetCharacterMovement()->Velocity = .65f * Momentum;
+			SetMotion(ERevenantMotion::Trip);
+		}
+		else if (!TryRoll() && Loadout->HitReaction)
+		{
+			StopApproach();
+			SetMotion(ERevenantMotion::Flinch);
+		}
+		NextStagger = ServerTime() + (bTrip ? 3.5f : 1.25f);
 	}
 	return Applied;
 }

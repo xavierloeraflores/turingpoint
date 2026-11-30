@@ -1,6 +1,10 @@
 """Import the hero library and assign the new loadouts to the ten placed combatants."""
 from pathlib import Path
+import sys
 import unreal as ue
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from import_motion import bind, import_clips
 
 root=Path(ue.Paths.convert_relative_path_to_full(ue.Paths.project_dir()))
 exchange=root/"Saved/RevenantHero"
@@ -120,17 +124,7 @@ kits={role:import_mesh(exchange/f"SK_Kit_{role}.fbx",skeleton) for role in ("Mau
 for mesh in kits.values():
     assert mesh.skeleton==skeleton
 
-clips={}
-for file in sorted(exchange.glob("AH_*.fbx")):
-    opt=ue.FbxImportUI()
-    opt.automated_import_should_detect_type=False
-    opt.mesh_type_to_import=ue.FBXImportType.FBXIT_ANIMATION
-    opt.import_as_skeletal=opt.import_animations=True
-    opt.import_mesh=opt.import_materials=opt.import_textures=False
-    opt.skeleton=skeleton
-    clip=ingest(file,library+"/Motion",opt)
-    assert clip.get_editor_property("skeleton")==skeleton and clip.sequence_length>.2
-    clips[file.stem[3:]]=clip
+clips=import_clips(sorted(exchange.glob("AH_*.fbx")), skeleton)
 assets.save_loaded_asset(skeleton,False)
 
 # Copy the existing five encounter definitions. The first-generation packages
@@ -146,6 +140,7 @@ for role,kit in kits.items():
     for prop in ("idle","walk","attack","hit_reaction","death"):
         old=template.get_editor_property(prop)
         data.set_editor_property(prop,clips[old.get_name().removeprefix("A_")])
+    bind(data, role, clips)
     assets.save_loaded_asset(data,False)
     roles[role]=data
 levels=ue.get_editor_subsystem(ue.LevelEditorSubsystem)

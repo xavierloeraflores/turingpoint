@@ -83,6 +83,19 @@ bool FTPSurvivalTest::RunTest(const FString& Parameters)
 	auto* Replica = Worlds.FindReplicatedObjectOnClient(Enemy);
 	if (!TestNotNull(TEXT("Spawned enemy replicated"), Replica)) return false;
 	TestEqual(TEXT("Client received the live spawn's kit"), Replica->Loadout.Get(), Enemy->Loadout.Get());
+	TestTrue(TEXT("Remote wave enemy plays the replicated pursuit gait"), Worlds.TickUntil([&]
+	{
+		return (Enemy->GetMotion() == ERevenantMotion::Run || Enemy->GetMotion() == ERevenantMotion::Sprint)
+			&& Replica->GetMotion() == Enemy->GetMotion() && Replica->GetMotionClip() == Enemy->GetMotionClip();
+	}, 35));
+	FHitResult Leg;
+	Leg.Component = Enemy->GetMesh();
+	Leg.BoneName = TEXT("shin_l");
+	UGameplayStatics::ApplyPointDamage(Enemy, 1.f, -Enemy->GetActorForwardVector(), Leg, PC, PC->GetPawn(), nullptr);
+	TestTrue(TEXT("A client sees the server interrupt pursuit with the trip performance"), Worlds.TickUntil([&]
+	{
+		return Replica->GetMotion() == ERevenantMotion::Trip && Replica->GetMotionClip() == Enemy->Loadout->Trip;
+	}, 10));
 	AShooterDrone* FirstDrone = nullptr;
 	if (!TestTrue(TEXT("First wave brings air support"), Worlds.TickUntil([&]
 	{

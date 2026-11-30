@@ -1,6 +1,7 @@
-"""Build the editable hero, its FBX exchange and the eleven game clips.
+"""Build the editable hero, its FBX exchange and game clips.
 
 blender -b --python-exit-code 1 -P forge.py -- <directory produced by bake.py>
+Append --motion-only to update performances on the existing hero scene.
 """
 from pathlib import Path
 import sys
@@ -16,6 +17,7 @@ from chassis import torso,limbs
 from mantle import mantle
 from equipment import equipment
 from rig import make_rig,key_clip,clips
+from performance import CLIPS
 
 OUT=Path(sys.argv[sys.argv.index("--")+1]).resolve()
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -72,6 +74,26 @@ def export(path,objects,animation=False):
         bake_anim=animation,bake_anim_use_all_actions=False,bake_anim_use_nla_strips=False,
         bake_anim_simplify_factor=0.,axis_forward="-Y",axis_up="Z",mesh_smooth_type="FACE",path_mode="STRIP")
 
+
+if "--motion-only" in sys.argv:
+    master = SOURCE/"RevenantHero.blend"
+    bpy.ops.wm.open_mainfile(filepath=str(master))
+    scene = bpy.context.scene
+    rig = bpy.data.objects["Armature"]
+    for name, frames in CLIPS.items():
+        previous = bpy.data.actions.get("AH_"+name)
+        if previous:
+            bpy.data.actions.remove(previous)
+        key_clip(rig, name, frames)
+        rig.animation_data.action.use_fake_user = True
+        export(OUT/("AH_"+name+".fbx"), [rig], True)
+    rig.animation_data_clear()
+    for bone in rig.pose.bones:
+        bone.matrix_basis = Matrix.Identity(4)
+    scene.frame_set(0)
+    bpy.context.preferences.filepaths.save_version = 0
+    bpy.ops.wm.save_as_mainfile(filepath=str(master), compress=True)
+    sys.exit(0)
 
 mats=materials()
 rig=make_rig()
