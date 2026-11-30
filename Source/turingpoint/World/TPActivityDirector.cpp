@@ -2,6 +2,7 @@
 #include "Guardian/TPGuardianCharacter.h"
 #include "World/TPEncounterEnemy.h"
 #include "World/TPGrayboxLayout.h"
+#include "Enemies/RevenantEnemy.h"
 #include "Components/SceneComponent.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -75,6 +76,8 @@ void ATPActivityDirector::ClearEnemies()
 {
 	for (ATPEncounterEnemy* Enemy : Enemies) if (IsValid(Enemy)) Enemy->Destroy();
 	Enemies.Reset();
+	for (auto Enemy : SurvivalEnemies) if (Enemy.IsValid()) Enemy->Destroy();
+	SurvivalEnemies.Reset();
 }
 
 void ATPActivityDirector::EndPlay(const EEndPlayReason::Type Reason)
@@ -107,7 +110,8 @@ void ATPActivityDirector::InitializeActivity(FName InActivityId, int32 InDifficu
 	SpawnOrdinal = 0;
 	TeamScores.Init(0,2);
 	OnRep_Activity();
-	if (!Entry->Stages.IsEmpty()) BeginStage(0);
+	if (Destination == ETPDestination::ArcticOutpost) PrepareSurvival();
+	else if (!Entry->Stages.IsEmpty()) BeginStage(0);
 	else if (Entry->bTeamControl)
 	{
 		ObjectiveTarget = FMath::Max(1,Entry->ScoreLimit);
@@ -360,7 +364,8 @@ FName ATPActivityDirector::InteractionTarget(APawn* Pawn, int32& Slot) const
 {
 	Slot = INDEX_NONE;
 	const auto* Entry = Definition(ActivityId);
-	if (!Entry || Entry->bTeamControl || !IsLivePlayer(Pawn) || !Pawn->GetPlayerState()) return NAME_None;
+	if (!Entry || Entry->bTeamControl || Destination == ETPDestination::ArcticOutpost ||
+		!IsLivePlayer(Pawn) || !Pawn->GetPlayerState()) return NAME_None;
 	const auto* Visit = Visits.Find(Pawn->GetPlayerState());
 	const float Now = GetWorld()->GetTimeSeconds();
 	if (Visit && Now < Visit->NextUse) return NAME_None;
@@ -500,6 +505,7 @@ void ATPActivityDirector::SimulateSecond()
 		return;
 	}
 	if (Entry->bTeamControl) { TickControl(); return; }
+	if (Destination == ETPDestination::ArcticOutpost) { TickSurvival(Now); return; }
 	const auto* S = Stage();
 	if (!S) return;
 	for (int32 I = 0; I < 3; ++I)

@@ -15,6 +15,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
+#include "Misc/PackageName.h"
 #include "Net/UnrealNetwork.h"
 #include "TimerManager.h"
 
@@ -308,7 +309,17 @@ void ATPExpeditionMode::InitGameState()
 {
 	Super::InitGameState();
 	FName Activity(*UGameplayStatics::ParseOption(OptionsString,TEXT("Activity")));
-	if (ATPActivityDirector::GetActivityCapacity(Activity) < 1) Activity = TEXT("Hub");
+	const auto* Requested = ATPActivityDirector::Definition(Activity);
+	if (!Requested || !Requested->MapPackage.IsEmpty()) Activity = TEXT("Hub");
+	const FString Level = UGameplayStatics::GetCurrentLevelName(this);
+	for (const auto& Entry : GetDefault<UTPActivityContent>()->Activities)
+	{
+		if (!Entry.MapPackage.IsEmpty() && FPackageName::GetShortName(Entry.MapPackage) == Level)
+		{
+			Activity = Entry.Id;
+			break;
+		}
+	}
 	int32 Difficulty = FMath::Clamp(UGameplayStatics::GetIntOption(OptionsString,TEXT("Difficulty"),1),1,4);
 	Director = GetWorld()->SpawnActor<ATPActivityDirector>();
 	if (!Director) return;
@@ -504,7 +515,8 @@ void ATPExpeditionMode::Launch(ATPExpeditionController* Leader,FName Activity,in
 		auto* Profile = Member->GetExpeditionState();
 		Sessions->TravellingRoster.Add(Profile->ProfileIdentity,TPair<FGuid,bool>(Profile->Fireteam,Profile->bLeadsFireteam));
 	}
-	FString URL = FString::Printf(TEXT("%s?Activity=%s?Difficulty=%d"),UTPSessions::TransitMap,*Activity.ToString(),Difficulty);
+	const FString& Package = ATPActivityDirector::Definition(Activity)->MapPackage;
+	FString URL = FString::Printf(TEXT("%s?Activity=%s?Difficulty=%d"),Package.IsEmpty() ? UTPSessions::TransitMap : *Package,*Activity.ToString(),Difficulty);
 	if (GetNetMode() == NM_ListenServer) URL += TEXT("?listen");
 	bTravelling = GetWorld()->ServerTravel(URL,true);
 	if (!bTravelling) Leader->ClientNotice(TEXT("Destination travel failed."));

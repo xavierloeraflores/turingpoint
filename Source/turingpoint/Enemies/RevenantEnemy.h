@@ -68,7 +68,11 @@ public:
 	virtual float TakeDamage(float Amount, const FDamageEvent& Event, AController* InstigatorController, AActor* Causer) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="Revenant") TObjectPtr<URevenantLoadout> Loadout;
+	UPROPERTY(Replicated, EditAnywhere, BlueprintReadOnly, Category="Revenant") TObjectPtr<URevenantLoadout> Loadout;
+	bool IsDefeated() const { return Playback.Motion == ERevenantMotion::Dead; }
+	bool bHuntPlayers = false;
+	DECLARE_MULTICAST_DELEGATE_TwoParams(FDefeated, ARevenantEnemy*, AController*);
+	FDefeated OnDefeated;
 
 private:
 	UPROPERTY(VisibleAnywhere, Category="Revenant") TObjectPtr<USkeletalMeshComponent> EquipmentMesh;

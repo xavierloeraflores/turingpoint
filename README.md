@@ -28,6 +28,8 @@ $project = (Resolve-Path turingpoint.uproject).Path
 
 Every class starts with melee and grenade. Class abilities unlock at 100 active-class XP and ultimates at 250. The director provides character selection, inventory, storage, loadouts, contracts, crafting, fireteams, destinations and display settings. Visit the archivist at Transit Exchange to make narrative choices. Salvage caches and relay interactions advance contracts across destinations.
 
+For survival, open **Destinations**, select **Boreal Outpost** and launch. Up to three Guardians can hold the 200 m × 200 m Arctic station. The signals building, barracks and motor pool each have two ground entrances and an exterior ramp to the roof. Clear a wave of Revenants to start a six-second regroup. Waves continue until you leave.
+
 ## Network play
 
 Use the director to host a listen hub or find an advertised LAN destination with an open seat. Invite nearby players through the fireteam menu. The leader selects the destination and difficulty. When the whole instance travels together, the group reforms after reconnecting. A dedicated hub can send one fireteam to another running instance while other players stay in the hub.
@@ -39,7 +41,7 @@ Run a dedicated instance and a remote client from separate PowerShell windows wi
 & "$engine\Binaries\Win64\UnrealEditor.exe" $project 127.0.0.1:7777 -game -windowed
 ```
 
-Activity IDs are `Hub`, `Story`, `Patrol`, `PublicEvent`, `Strike`, `Dungeon`, `Raid` and `TeamPvP`. Difficulty ranges from 1 to 4. To route a fireteam to a separate strike server, launch that server on port 7778 with the map option `?Activity=Strike?Difficulty=2`, and add its reachable address to the hub's Game.ini.
+Activity IDs are `Hub`, `Story`, `Patrol`, `PublicEvent`, `Strike`, `Dungeon`, `Raid`, `TeamPvP` and `Survival`. A survival server loads `/Game/Operations/ArcticOutpost` directly. Difficulty ranges from 1 to 4. To route a fireteam to a separate strike server, launch that server on port 7778 with the map option `?Activity=Strike?Difficulty=2`, and add its reachable address to the hub's Game.ini.
 
 ```ini
 [/Script/turingpoint.TPExpeditionMode]

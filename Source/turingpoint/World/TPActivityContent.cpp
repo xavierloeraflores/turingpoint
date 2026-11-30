@@ -75,6 +75,7 @@ UTPActivityContent::UTPActivityContent()
 		if (Encounter.Objective == O::Boss) Encounter.bGuardShieldRelays = true;
 	}
 	Activity(TEXT("TeamPvP"), TEXT("Switchyard Control"), D::Switchyard, 8, {}).bTeamControl = true;
+	Activity(TEXT("Survival"), TEXT("Boreal Outpost"), D::ArcticOutpost, 3, {}).MapPackage = TEXT("/Game/Operations/ArcticOutpost");
 
 	auto Enemy = [this](R Role, const TCHAR* Name, float Health, float Speed, float Damage,
 		float Range, float Interval, float Windup)

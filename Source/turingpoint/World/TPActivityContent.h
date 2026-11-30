@@ -5,7 +5,7 @@
 #include "TPActivityContent.generated.h"
 
 UENUM(BlueprintType)
-enum class ETPDestination : uint8 { Exchange, City, Floodplain, Substation, Foundry, Archive, Vault, Switchyard };
+enum class ETPDestination : uint8 { Exchange, City, Floodplain, Substation, Foundry, Archive, Vault, Switchyard, ArcticOutpost };
 
 UENUM(BlueprintType)
 enum class ETPObjective : uint8 { Relay, Sweep, Hold, Sequence, Link, Boss, Extract };
@@ -41,6 +41,8 @@ struct FTPActivityDefinition
 	UPROPERTY(EditAnywhere) FName Id;
 	UPROPERTY(EditAnywhere) FString DisplayName;
 	UPROPERTY(EditAnywhere) ETPDestination Destination = ETPDestination::Exchange;
+	// Empty for destinations built on the shared Transit canvas.
+	UPROPERTY(EditAnywhere) FString MapPackage;
 	UPROPERTY(EditAnywhere) FName Faction = TEXT("Reclaimers");
 	UPROPERTY(EditAnywhere) int32 Capacity = 3;
 	UPROPERTY(EditAnywhere) bool bRepeatable = false;

@@ -45,7 +45,8 @@ bool FTPActivityNetworkTest::RunTest(const FString& Parameters)
 	TestTrue(TEXT("Unlocked hub fast travel"),FVector::Dist2D(PC->GetPawn()->GetActorLocation(),Director->Layout->Transit(1)) < 250);
 
 	const TArray<FName> Ids = ATPActivityDirector::GetActivityIds();
-	TestEqual(TEXT("Eight activity choices"), Ids.Num(), 8);
+	TestEqual(TEXT("Nine activity choices"), Ids.Num(), 9);
+	TestTrue(TEXT("Survival is available in Destinations"), Ids.Contains(TEXT("Survival")));
 	bool bObservedEnemyAttack = false;
 	bool bObservedCoreHit = false;
 	for (FName Id : Ids)

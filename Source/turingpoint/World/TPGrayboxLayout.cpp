@@ -102,6 +102,7 @@ void UTPGrayboxLayout::Build(ETPDestination Destination)
 	Labels.Reset();
 	CoverCenters.Reset();
 	Routes.Reset();
+	if (Destination == ETPDestination::ArcticOutpost) return; // Authored geometry and baked navigation.
 	Block({3100,0,-60}, {8200,3480,120});
 	for (const int32 Side : {-1, 1})
 	{

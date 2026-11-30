@@ -109,6 +109,7 @@ void ARevenantEnemy::BeginPlay()
 void ARevenantEnemy::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ARevenantEnemy, Loadout, COND_InitialOnly);
 	DOREPLIFETIME(ARevenantEnemy, Playback);
 }
 
@@ -194,6 +195,8 @@ void ARevenantEnemy::Approach()
 void ARevenantEnemy::Decide(float Now)
 {
 	APawn* Visible = nullptr;
+	APawn* Nearest = nullptr;
+	double NearestDistance = DBL_MAX;
 	double BestDistance = FMath::Square(Loadout->SightRange);
 	for (FConstPlayerControllerIterator It = GetWorld()->GetPlayerControllerIterator(); It; ++It)
 	{
@@ -203,6 +206,11 @@ void ARevenantEnemy::Decide(float Now)
 			continue;
 		}
 		const double Distance = FVector::DistSquared(GetActorLocation(), Candidate->GetActorLocation());
+		if (bHuntPlayers && Distance < NearestDistance)
+		{
+			Nearest = Candidate;
+			NearestDistance = Distance;
+		}
 		if (Distance <= BestDistance && CanSee(Candidate))
 		{
 			Visible = Candidate;
@@ -233,7 +241,15 @@ void ARevenantEnemy::Decide(float Now)
 			return;
 		}
 	}
-	if (IsLivePlayer(Target.Get()) && Now - LostTargetAt < 2.5f && FVector::DistSquared2D(GetActorLocation(), LastSeenLocation) > FMath::Square(10.f))
+	if (bHuntPlayers && Nearest)
+	{
+		APawn* Pursuit = Visible ? Visible : Nearest;
+		if (auto* AI = Cast<AAIController>(GetController()); AI && (AI->GetMoveStatus() != EPathFollowingStatus::Moving || AI->GetPathFollowingComponent()->GetMoveGoal() != Pursuit))
+		{
+			AI->MoveToActor(Pursuit, 8.f);
+		}
+	}
+	else if (IsLivePlayer(Target.Get()) && Now - LostTargetAt < 2.5f && FVector::DistSquared2D(GetActorLocation(), LastSeenLocation) > FMath::Square(10.f))
 	{
 		Approach();
 	}
@@ -401,6 +417,7 @@ float ARevenantEnemy::TakeDamage(float Amount, const FDamageEvent& Event, AContr
 		StopApproach();
 		Tags.AddUnique(TEXT("Dead"));
 		SetMotion(ERevenantMotion::Dead);
+		OnDefeated.Broadcast(this, InstigatorController);
 		if (AShooterGameMode* Mode = GetWorld()->GetAuthGameMode<AShooterGameMode>())
 		{
 			Mode->IncrementTeamScore(1);

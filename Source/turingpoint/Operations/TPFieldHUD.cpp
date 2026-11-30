@@ -4,6 +4,7 @@
 #include "Operations/TPFieldStyle.h"
 #include "World/TPActivityDirector.h"
 #include "World/TPEncounterEnemy.h"
+#include "Enemies/RevenantEnemy.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/GameStateBase.h"
@@ -110,6 +111,9 @@ public:
 			};
 			for (TActorIterator<ATPEncounterEnemy> It(PC.GetWorld()); It; ++It)
 				if (It->Health > 0) Plot(It->GetActorLocation(), EContact::Hostile);
+			if (Director && Director->Destination == ETPDestination::ArcticOutpost)
+				for (TActorIterator<ARevenantEnemy> It(PC.GetWorld()); It; ++It)
+					if (!It->IsDefeated()) Plot(It->GetActorLocation(), EContact::Hostile);
 
 			const int32 Team = Director ? Director->GetPlayerTeam(&PC) : INDEX_NONE;
 			if (const auto* Game = PC.GetWorld()->GetGameState())
@@ -123,7 +127,7 @@ public:
 					Plot(Pawn->GetActorLocation(), bOpponent ? EContact::Hostile : EContact::Ally);
 				}
 			}
-			if (Director && !Director->ActivityId.IsNone() && !Director->bActivityComplete)
+			if (Director && Director->Destination != ETPDestination::ArcticOutpost && !Director->ActivityId.IsNone() && !Director->bActivityComplete)
 				Plot(Director->ObjectiveLocation, EContact::Objective);
 		}
 		Invalidate(EInvalidateWidgetReason::Paint);
@@ -343,7 +347,7 @@ void STPFieldHUD::Refresh(ATPExpeditionController& PC, ATPActivityDirector* Dire
 	if (Director)
 	{
 		if (Director->bActivityComplete) Detail.Add(TEXT("Complete"));
-		else if (Guardian)
+		else if (Guardian && Director->Destination != ETPDestination::ArcticOutpost)
 			Detail.Add(FString::Printf(TEXT("%.0f m"), FVector::Dist(Guardian->GetActorLocation(), Director->ObjectiveLocation) / 100.));
 		if (Director->ObjectiveTarget > 0)
 			Detail.Add(FString::Printf(TEXT("%d / %d"), Director->ObjectiveProgress, Director->ObjectiveTarget));

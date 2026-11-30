@@ -37,6 +37,7 @@ void STPFieldMenu::Destinations()
 	if (!Selected->Stages.IsEmpty()) Line(FString::Printf(TEXT("%d encounters   /   %s"),
 		Selected->Stages.Num(), *Selected->Stages[0].Instruction));
 	if (Selected->bTeamControl) Line(FString::Printf(TEXT("Team control   /   First to %d points"), Selected->ScoreLimit));
+	if (Selected->Destination == ETPDestination::ArcticOutpost) Line(TEXT("Endless waves   /   Clear each wave to start the next."));
 
 	int32 Crew = 0;
 	if (Self && Self->Fireteam.IsValid())
