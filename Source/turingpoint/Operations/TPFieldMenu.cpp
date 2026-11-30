@@ -38,12 +38,12 @@ namespace
 		return Style;
 	}
 
-	TSharedRef<SButton> Button(const FString& Text, TFunction<void()> Run, bool bSelected = false)
+	TSharedRef<SButton> Button(const FString& Text, TFunction<void()> Run, bool bSelected = false, TSharedPtr<SWidget> Content = nullptr)
 	{
 		return SNew(SButton).PressMethod(EButtonPressMethod::ButtonPress).ButtonStyle(&FlatButton()).HAlign(HAlign_Fill)
 			.ButtonColorAndOpacity(bSelected ? Orange : Tile).ContentPadding(FMargin(14, 9))
 			.OnClicked_Lambda([Run = MoveTemp(Run)] { Run(); return FReply::Handled(); })
-			[ Label(Text, 15, Charcoal) ];
+			[ Content ? Content.ToSharedRef() : StaticCastSharedRef<SWidget>(Label(Text, 15, Charcoal)) ];
 	}
 }
 
@@ -313,9 +313,9 @@ void STPFieldMenu::Action(const FString& Key, const FString& Caption, TFunction<
 	Widget->SetEnabled(bEnabled);
 	Body->AddSlot().AutoHeight().Padding(0, 1)[ Widget ];
 }
-TSharedRef<SWidget> STPFieldMenu::Control(const FString& Key, const FString& Caption, TFunction<void()> Run, bool bSelected)
+TSharedRef<SWidget> STPFieldMenu::Control(const FString& Key, const FString& Caption, TFunction<void()> Run, bool bSelected, TSharedPtr<SWidget> Content)
 {
-	auto Widget = Button(Caption, MoveTemp(Run), bSelected);
+	auto Widget = Button(Caption, MoveTemp(Run), bSelected, Content);
 	Actions.Add(Key, Widget);
 	ActionOrder.Add(Key);
 	return Widget;

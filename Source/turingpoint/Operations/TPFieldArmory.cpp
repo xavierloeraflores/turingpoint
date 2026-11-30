@@ -11,6 +11,9 @@
 #include "Engine/StaticMesh.h"
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
+#include "Widgets/Images/SImage.h"
+#include "Brushes/SlateImageBrush.h"
+#include "Misc/Paths.h"
 
 using namespace TPFieldStyle;
 
@@ -97,6 +100,20 @@ namespace
 		TStrongObjectPtr<UViewport> Viewport;
 	};
 
+	const FSlateBrush* Silhouette(const UStaticMesh* Model)
+	{
+		static const TMap<FName, FSlateImageBrush> Icons = [] {
+			TMap<FName, FSlateImageBrush> Result;
+			for (const TCHAR* Mesh : { TEXT("SM_Rifle"), TEXT("SM_GrenadeLauncher"), TEXT("SM_ArcLance"), TEXT("SM_Pistol") })
+			{
+				const FString File = FPaths::ProjectContentDir() / TEXT("Slate/Armory") / (FString(Mesh) + TEXT(".png"));
+				Result.Add(FName(Mesh), FSlateImageBrush(File, FVector2D(88, 37)));
+			}
+			return Result;
+		}();
+		return Model ? Icons.Find(Model->GetFName()) : nullptr;
+	}
+
 	TSharedRef<SWidget> ScaleMarks()
 	{
 		auto Marks = SNew(SHorizontalBox);
@@ -138,7 +155,8 @@ void STPFieldMenu::Armory()
 		return;
 	}
 	const FString WeaponName = Name(Slot.WeaponId);
-	const FString Mode = StaticEnum<ETPShotMode>()->GetDisplayNameTextByValue(int64(Weapon->Mode)).ToString();
+	FString Mode = StaticEnum<ETPShotMode>()->GetDisplayNameTextByValue(int64(Weapon->Mode)).ToString();
+	Mode.RemoveFromEnd(TEXT(" Trace"));
 	auto Primary = SNew(SHorizontalBox)
 		+ SHorizontalBox::Slot().FillWidth(1)[ Stat(TEXT("Base damage"), FString::SanitizeFloat(Weapon->Damage, 1)) ]
 		+ SHorizontalBox::Slot().FillWidth(1)[ Stat(TEXT("Base reload"), FString::Printf(TEXT("%.2f s"), Weapon->ReloadSeconds)) ]
@@ -150,6 +168,18 @@ void STPFieldMenu::Armory()
 		Heading->SetText(FText::FromString(WeaponName));
 		Body->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0, 0, 0, 10)[
 			Control(TEXT("return"), TEXT("Back to armory"), [this] { bWeaponDetails = false; Rebuild(true); }) ];
+		FString Description;
+		switch (Weapon->Mode)
+		{
+		case ETPShotMode::AutomaticTrace: Description = TEXT("Hold fire for continuous shots. "); break;
+		case ETPShotMode::ScatterTrace: Description = FString::Printf(TEXT("Fires %d pellets with each shot. "), Weapon->Pellets); break;
+		case ETPShotMode::SingleTrace: Description = TEXT("Fires one round with each trigger press. "); break;
+		case ETPShotMode::FluxProjectile:
+			Description = FString::Printf(TEXT("Launches a flux projectile with a %.1f m impact radius."), Weapon->SplashRadius / 100.f);
+			break;
+		}
+		if (Weapon->Mode != ETPShotMode::FluxProjectile)
+			Description += FString::Printf(TEXT("Damage begins to fall off at %.0f m."), Weapon->FalloffStarts / 100.f);
 		auto Stats = SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[ Caption(TEXT("Stats")) ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 12)[ Primary ]
@@ -162,7 +192,8 @@ void STPFieldMenu::Armory()
 				+ TEXT("   /   ") + StaticEnum<ETPAttachment>()->GetDisplayNameTextByValue(int64(Slot.Attachment)).ToString(), 18, Charcoal) ];
 		Row->AddSlot().FillWidth(1.1f).Padding(0, 0, 24, 0)[ SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[ Caption(Name(Weapon->AmmoType) + TEXT("   /   ") + Mode) ]
-			+ SVerticalBox::Slot().AutoHeight()[ Model ] ];
+			+ SVerticalBox::Slot().AutoHeight()[ SNew(SBox).HeightOverride(336)[ Model ] ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 12)[ Label(Description, 18, Charcoal) ] ];
 		Row->AddSlot().FillWidth(1)[ Stats ];
 		Body->AddSlot().AutoHeight()[ Row ];
 		return;
@@ -179,9 +210,16 @@ void STPFieldMenu::Armory()
 	for (int32 I = 0; I < Slots.Num(); ++I)
 	{
 		const FString Key = FString::Printf(TEXT("slot/%02d"), I + 1);
-		Rack->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[ Control(Key,
-			FString::Printf(TEXT("%02d\n\n%s"), I + 1, *Name(Slots[I].WeaponId)),
-			[this, I] { SelectedSlot = I; Rebuild(); }, I == SelectedSlot) ];
+		const FString SlotName = Name(Slots[I].WeaponId);
+		const auto* Definition = Guardian->FindWeapon(Slots[I].WeaponId);
+		const auto* Icon = Definition ? Silhouette(Definition->Presentation.Model) : nullptr;
+		auto Card = SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[ SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Top)[ Caption(FString::Printf(TEXT("%02d"), I + 1)) ]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 18, 0)[ SNew(SImage).Image(Icon) ] ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 9, 0, 0)[ Label(SlotName, 18, Charcoal) ];
+		Rack->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[ Control(Key, SlotName,
+			[this, I] { SelectedSlot = I; Rebuild(); }, I == SelectedSlot, Card) ];
 	}
 	Row->AddSlot().FillWidth(.21f).Padding(16, 0)[ Rack ];
 	auto Inspection = SNew(SVerticalBox)

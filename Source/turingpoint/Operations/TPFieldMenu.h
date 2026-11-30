@@ -59,7 +59,8 @@ private:
 	void Character();
 	void Abilities();
 	void Armory();
-	TSharedRef<SWidget> Control(const FString& Key, const FString& Caption, TFunction<void()> Run, bool bSelected = false);
+	TSharedRef<SWidget> Control(const FString& Key, const FString& Caption, TFunction<void()> Run, bool bSelected = false,
+		TSharedPtr<SWidget> Content = nullptr);
 	void Inventory();
 	void Exchange();
 	void Journal();
