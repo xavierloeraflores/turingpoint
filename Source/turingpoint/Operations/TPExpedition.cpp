@@ -74,6 +74,7 @@ ATPActivityDirector* ATPExpeditionController::GetDirector() const { return FindD
 void ATPExpeditionController::BeginPlay()
 {
 	Super::BeginPlay();
+	if (HasAuthority()) GetWorldTimerManager().SetTimer(PromptTimer, this, &ThisClass::UpdateInteractionPrompt, .12f, true);
 	if (!IsLocalController()) return;
 	BindNarrative();
 	GConfig->GetFloat(TEXT("TuringPoint.Display"),TEXT("FOV"),BaseFOV,GGameUserSettingsIni);
@@ -88,6 +89,24 @@ void ATPExpeditionController::BeginPlay()
 		UWidgetBlueprintLibrary::SetInputMode_GameOnly(this, true);
 		Interface = CreateWidget<UTPFieldInterface>(this, UTPFieldInterface::StaticClass());
 		if (Interface) Interface->AddToPlayerScreen();
+	}
+}
+
+void ATPExpeditionController::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+	DOREPLIFETIME_CONDITION(ATPExpeditionController, InteractionPrompt, COND_OwnerOnly);
+}
+
+void ATPExpeditionController::UpdateInteractionPrompt()
+{
+	const auto* Director = GetDirector();
+	int32 Slot;
+	const FName Target = Director ? Director->InteractionTarget(GetPawn(), Slot) : NAME_None;
+	if (Target != InteractionPrompt)
+	{
+		InteractionPrompt = Target;
+		ForceNetUpdate();
 	}
 }
 
@@ -167,7 +186,6 @@ void ATPExpeditionController::ServerInteract_Implementation()
 	NextInteract = Now + .22;
 	if (auto* Director = GetDirector())
 	{
-		Guardian->PlayInteraction();
 		Director->Interact(Guardian);
 	}
 }

@@ -12,8 +12,7 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Images/SImage.h"
-#include "Brushes/SlateDynamicImageBrush.h"
-#include "Misc/Paths.h"
+#include "Operations/TPWeaponIcon.h"
 
 using namespace TPFieldStyle;
 
@@ -100,20 +99,6 @@ namespace
 	private:
 		TStrongObjectPtr<UViewport> Viewport;
 	};
-
-	const FSlateBrush* Silhouette(const UStaticMesh* Model)
-	{
-		static const TMap<FName, TSharedPtr<FSlateDynamicImageBrush>> Icons = [] {
-			TMap<FName, TSharedPtr<FSlateDynamicImageBrush>> Result;
-			for (const TCHAR* Mesh : { TEXT("SM_Rifle"), TEXT("SM_GrenadeLauncher"), TEXT("SM_ArcLance"), TEXT("SM_Pistol") })
-			{
-				const FString File = FPaths::ProjectContentDir() / TEXT("Slate/Armory") / (FString(Mesh) + TEXT(".png"));
-				Result.Add(FName(Mesh), MakeShared<FSlateDynamicImageBrush>(FName(*File), FVector2D(88, 37)));
-			}
-			return Result;
-		}();
-		return Model ? Icons.FindRef(Model->GetFName()).Get() : nullptr;
-	}
 
 	TSharedRef<SWidget> ScaleMarks()
 	{
@@ -213,11 +198,11 @@ void STPFieldMenu::Armory()
 		const FString Key = FString::Printf(TEXT("slot/%02d"), I + 1);
 		const FString SlotName = Name(Slots[I].WeaponId);
 		const auto* Definition = Guardian->FindWeapon(Slots[I].WeaponId);
-		const auto* Icon = Definition ? Silhouette(Definition->Presentation.Model) : nullptr;
+		const auto* Icon = WeaponIcon(Definition ? Definition->Presentation.Model.Get() : nullptr);
 		auto Card = SNew(SVerticalBox)
 			+ SVerticalBox::Slot().AutoHeight()[ SNew(SHorizontalBox)
 				+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Top)[ Caption(FString::Printf(TEXT("%02d"), I + 1)) ]
-				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 18, 0)[ SNew(SImage).Image(Icon) ] ]
+				+ SHorizontalBox::Slot().AutoWidth().Padding(0, 0, 18, 0)[ SNew(SImage).Image(Icon).ColorAndOpacity(Charcoal) ] ]
 			+ SVerticalBox::Slot().AutoHeight().Padding(0, 9, 0, 0)[ Label(SlotName, 18, Charcoal) ];
 		Rack->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[ Control(Key, SlotName,
 			[this, I] { SelectedSlot = I; Rebuild(); }, I == SelectedSlot, Card) ];

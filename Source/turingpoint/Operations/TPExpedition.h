@@ -52,6 +52,8 @@ public:
 	float InterfaceScale = 1.f;
 	void SetInterfaceScale(float Scale);
 	FString Notice;
+	UPROPERTY(Replicated) FName InteractionPrompt;
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	UFUNCTION(Server, Reliable) void ServerInteract();
 	UFUNCTION(Server, Reliable) void ServerLaunch(FName Activity, int32 Difficulty);
@@ -70,6 +72,8 @@ public:
 private:
 	UPROPERTY(Transient) TObjectPtr<UTPFieldInterface> Interface;
 	double NextInteract = 0, NextInvite = 0;
+	void UpdateInteractionPrompt();
+	FTimerHandle PromptTimer;
 	FTimerHandle RespawnTimer;
 	FTimerHandle CinematicTimer;
 	void BindNarrative();

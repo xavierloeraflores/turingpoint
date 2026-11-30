@@ -4,6 +4,8 @@
 
 class ATPExpeditionController;
 class ATPActivityDirector;
+class STPFieldCompass;
+class SImage;
 class STPFieldRadar;
 class STPFieldReticle;
 class SProgressBar;
@@ -20,10 +22,17 @@ public:
 
 private:
 	TSharedPtr<STPFieldRadar> Radar;
+	TSharedPtr<STPFieldCompass> Compass;
+	TSharedPtr<SImage> Silhouette;
+	TSharedPtr<SWidget> Prompt;
+	TSharedPtr<STextBlock> ActionText, Reserve;
 	TSharedPtr<STPFieldReticle> Reticle;
 	TSharedPtr<STextBlock> Location, Objective, ObjectiveDetail, VitalText, ShieldText, Weapon, Ammo, AlertText, Notice;
 	TSharedPtr<SProgressBar> Health, Shield;
 	TArray<TSharedPtr<STextBlock>> Abilities;
+	TArray<TSharedPtr<SWidget>> AbilityTiles;
+	TArray<TSharedPtr<SImage>> AbilityImages;
+	TArray<TSharedPtr<struct FSlateDynamicImageBrush>> AbilityIcons;
 	TWeakObjectPtr<APawn> LastPawn;
 	float PreviousVital = 0;
 	float HurtUntil = -1;

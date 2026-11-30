@@ -1,4 +1,5 @@
 #include "World/TPActivityDirector.h"
+#include "Guardian/TPGuardianCharacter.h"
 #include "World/TPEncounterEnemy.h"
 #include "World/TPGrayboxLayout.h"
 #include "Components/SceneComponent.h"
@@ -355,83 +356,94 @@ void ATPActivityDirector::MoveToPad(APawn* Pawn, int32 I)
 	if (Pawn->TeleportTo(Arrival,FRotator::ZeroRotator)) Pawn->GetController()->SetControlRotation(FRotator::ZeroRotator);
 }
 
-void ATPActivityDirector::Interact(APawn* Pawn)
+FName ATPActivityDirector::InteractionTarget(APawn* Pawn, int32& Slot) const
 {
-	if (!HasAuthority() || !IsLivePlayer(Pawn) || !Pawn->GetPlayerState()) return;
-	auto* PC = Pawn->GetController();
+	Slot = INDEX_NONE;
 	const auto* Entry = Definition(ActivityId);
-	if (!Entry || Entry->bTeamControl) return;
-	auto& Visit = Visits.FindOrAdd(Pawn->GetPlayerState());
+	if (!Entry || Entry->bTeamControl || !IsLivePlayer(Pawn) || !Pawn->GetPlayerState()) return NAME_None;
+	const auto* Visit = Visits.Find(Pawn->GetPlayerState());
 	const float Now = GetWorld()->GetTimeSeconds();
-	if (Now < Visit.NextUse) return;
-	Visit.NextUse = Now+.35f;
+	if (Visit && Now < Visit->NextUse) return NAME_None;
 	auto InReach = [this,Pawn](FVector P)
 	{
 		const FVector End = P+FVector(0,0,135);
 		if (FVector::DistSquared(Pawn->GetActorLocation(),End) > FMath::Square(205.f)) return false;
 		return !GetWorld()->LineTraceTestByObjectType(Pawn->GetPawnViewLocation(),End,FCollisionObjectQueryParams(ECC_WorldStatic));
 	};
-	if (InReach(Layout->ArchiveLog()))
-	{
-		if (!Visit.bReadLog) { Visit.bReadLog = true; Credit(PC,TEXT("Lore")); }
-		return;
-	}
-	if (Entry->Destination == ETPDestination::Exchange && InReach(Layout->Vendor()))
-	{
-		Credit(PC,TEXT("Vendor"));
-		return;
-	}
+	if ((!Visit || !Visit->bReadLog) && InReach(Layout->ArchiveLog())) return TEXT("ReadArchiveLog");
+	if (Entry->Destination == ETPDestination::Exchange && InReach(Layout->Vendor())) return TEXT("VisitQuartermaster");
 	for (int32 I = 0; I < 3; ++I)
 	{
-		if (InReach(Layout->Cache(I)))
-		{
-			if (Now >= Visit.NextResource[I])
-			{
-				Visit.NextResource[I] = Now+FMath::Max(1,GetDefault<UTPActivityContent>()->ResourceCooldownSeconds);
-				Credit(PC,TEXT("ResourceGathered"));
-			}
-			return;
-		}
-		if (InReach(Layout->Transit(I)))
-		{
-			if (I <= CheckpointSector && CheckpointSector > 0) MoveToPad(Pawn,(I+1)%(CheckpointSector+1));
-			return;
-		}
+		Slot = I;
+		if ((!Visit || Now >= Visit->NextResource[I]) && InReach(Layout->Cache(I))) return TEXT("GatherSalvage");
+		if (I <= CheckpointSector && CheckpointSector > 0 && InReach(Layout->Transit(I))) return TEXT("UseTransitPad");
 	}
 	const auto* S = Stage();
-	if (bActivityComplete || !S) return;
-	for (int32 Slot = 0; Slot < 3; ++Slot)
+	if (!S || bActivityComplete) return NAME_None;
+	for (Slot = 0; Slot < 3; ++Slot)
 	{
 		if (!InReach(Layout->Plate(S->Sector,Slot))) continue;
 		switch (S->Objective)
 		{
-		case ETPObjective::Relay:
-		case ETPObjective::Extract:
-			if (Slot != 1) return;
-			RegisterParticipant(PC);
-			if (S->Objective == ETPObjective::Relay) Credit(PC,TEXT("RelayActivated"));
-			AdvanceStage();
-			return;
-		case ETPObjective::Sequence:
-			if (Slot != SequenceSlot(SequenceSeed,ObjectiveProgress))
-			{
-				ObjectiveProgress = 0;
-				UpdateObjective();
-				return;
-			}
-			RegisterParticipant(PC);
-			if (++ObjectiveProgress >= ObjectiveTarget) AdvanceStage(); else UpdateObjective();
-			return;
+		case ETPObjective::Relay: if (Slot == 1) return TEXT("ActivateRelay"); break;
+		case ETPObjective::Extract: if (Slot == 1) return TEXT("Extract"); break;
+		case ETPObjective::Sequence: return TEXT("ActivatePlate");
 		case ETPObjective::Boss:
-			if (BossUnlockSlot != Slot || (S->bGuardShieldRelays && Enemies.Num() > 1)) return;
-			RegisterParticipant(PC);
-			for (ATPEncounterEnemy* E : Enemies) if (IsValid(E) && E->bIsBoss) E->DisarmShield();
-			BossUnlockSlot = INDEX_NONE;
-			Credit(PC,TEXT("RelayActivated"));
+			if (BossUnlockSlot == Slot && (!S->bGuardShieldRelays || Enemies.Num() <= 1)) return TEXT("DisarmShield");
+			break;
+		default: break;
+		}
+	}
+	return NAME_None;
+}
+
+void ATPActivityDirector::Interact(APawn* Pawn)
+{
+	if (!HasAuthority()) return;
+	int32 Slot;
+	const FName Target = InteractionTarget(Pawn, Slot);
+	if (Target.IsNone()) return;
+	auto* PC = Pawn->GetController();
+	auto& Visit = Visits.FindOrAdd(Pawn->GetPlayerState());
+	const float Now = GetWorld()->GetTimeSeconds();
+	Visit.NextUse = Now + .35f;
+	if (auto* Guardian = Cast<ATPGuardianCharacter>(Pawn)) Guardian->PlayInteraction();
+	if (Target == TEXT("ReadArchiveLog"))
+	{
+		Visit.bReadLog = true;
+		Credit(PC,TEXT("Lore"));
+	}
+	else if (Target == TEXT("VisitQuartermaster")) Credit(PC,TEXT("Vendor"));
+	else if (Target == TEXT("GatherSalvage"))
+	{
+		Visit.NextResource[Slot] = Now + FMath::Max(1,GetDefault<UTPActivityContent>()->ResourceCooldownSeconds);
+		Credit(PC,TEXT("ResourceGathered"));
+	}
+	else if (Target == TEXT("UseTransitPad")) MoveToPad(Pawn,(Slot+1)%(CheckpointSector+1));
+	else if (Target == TEXT("ActivatePlate"))
+	{
+		if (Slot != SequenceSlot(SequenceSeed,ObjectiveProgress))
+		{
+			ObjectiveProgress = 0;
 			UpdateObjective();
 			return;
-		default: return;
 		}
+		RegisterParticipant(PC);
+		if (++ObjectiveProgress >= ObjectiveTarget) AdvanceStage(); else UpdateObjective();
+	}
+	else if (Target == TEXT("DisarmShield"))
+	{
+		RegisterParticipant(PC);
+		for (ATPEncounterEnemy* E : Enemies) if (IsValid(E) && E->bIsBoss) E->DisarmShield();
+		BossUnlockSlot = INDEX_NONE;
+		Credit(PC,TEXT("RelayActivated"));
+		UpdateObjective();
+	}
+	else
+	{
+		RegisterParticipant(PC);
+		if (Target == TEXT("ActivateRelay")) Credit(PC,TEXT("RelayActivated"));
+		AdvanceStage();
 	}
 }
 

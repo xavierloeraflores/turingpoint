@@ -9,7 +9,9 @@
 #include "GameFramework/GameStateBase.h"
 #include "Rendering/DrawElements.h"
 #include "Widgets/Layout/SBox.h"
-#include "Widgets/Layout/SWrapBox.h"
+#include "Operations/TPWeaponIcon.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Widgets/Images/SImage.h"
 #include "Widgets/Notifications/SProgressBar.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SLeafWidget.h"
@@ -42,9 +44,48 @@ namespace
 
 	TSharedRef<SProgressBar> Meter(FLinearColor Tint)
 	{
-		return SNew(SProgressBar).Percent(0.f).FillColorAndOpacity(Tint);
+		static const FProgressBarStyle Style = FProgressBarStyle()
+			.SetBackgroundImage(FSlateRoundedBoxBrush(FLinearColor(0,0,0,.48f), 1.f))
+			.SetFillImage(FSlateRoundedBoxBrush(FLinearColor::White, 1.f))
+			.SetEnableFillAnimation(false);
+		return SNew(SProgressBar).Style(&Style).BorderPadding(FVector2D::ZeroVector).Percent(0.f).FillColorAndOpacity(Tint);
 	}
 }
+
+class STPFieldCompass : public SLeafWidget
+{
+public:
+	SLATE_BEGIN_ARGS(STPFieldCompass) {}
+	SLATE_END_ARGS()
+	void Construct(const FArguments&) {}
+	void Update(float InYaw) { Yaw = InYaw; Invalidate(EInvalidateWidgetReason::Paint); }
+	virtual FVector2D ComputeDesiredSize(float) const override { return {370,32}; }
+	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&, FSlateWindowElementList& Out,
+		int32 Layer, const FWidgetStyle&, bool) const override
+	{
+		static const TCHAR* Directions[] = {TEXT("N"),TEXT("NE"),TEXT("E"),TEXT("SE"),TEXT("S"),TEXT("SW"),TEXT("W"),TEXT("NW")};
+		const auto Font = FCoreStyle::GetDefaultFontStyle("Bold", 10);
+		const double Center = Geo.GetLocalSize().X * .5;
+		const int32 Middle = FMath::RoundToInt(Yaw / 5.f);
+		for (int32 Tick = Middle - 12; Tick <= Middle + 12; ++Tick)
+		{
+			const int32 Degrees = (Tick * 5 % 360 + 360) % 360;
+			const float X = Center + (Tick * 5 - Yaw) * 3;
+			if (X < 12 || X > 2 * Center - 12) continue;
+			const bool Major = Degrees % 15 == 0;
+			Stroke(Out,Layer,Geo,{{X,2},{X,Major ? 8. : 5.}},Paper,1);
+			if (!Major) continue;
+			const FString Value = Degrees % 45 == 0 ? FString(Directions[Degrees / 45]) : FString::FromInt(Degrees);
+			const FVector2f P(X - Value.Len() * 3.8f,9.f);
+			FSlateDrawElement::MakeText(Out,Layer,Geo.ToPaintGeometry(FVector2f(32,18),FSlateLayoutTransform(P + FVector2f(1,1))),Value,Font,ESlateDrawEffect::None,Ink);
+			FSlateDrawElement::MakeText(Out,Layer+1,Geo.ToPaintGeometry(FVector2f(32,18),FSlateLayoutTransform(P)),Value,Font,ESlateDrawEffect::None,Paper);
+		}
+		Stroke(Out,Layer+1,Geo,{{Center-2,0},{Center,3},{Center+2,0}},Amber,2);
+		return Layer+1;
+	}
+private:
+	float Yaw = 0;
+};
 
 class STPFieldRadar : public SLeafWidget
 {
@@ -88,12 +129,16 @@ public:
 		Invalidate(EInvalidateWidgetReason::Paint);
 	}
 
-	virtual FVector2D ComputeDesiredSize(float) const override { return {94, 94}; }
+	virtual FVector2D ComputeDesiredSize(float) const override { return {112, 112}; }
 	virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geo, const FSlateRect&, FSlateWindowElementList& Out,
 		int32 Layer, const FWidgetStyle&, bool) const override
 	{
 		const FVector2D Centre = Geo.GetLocalSize() * .5;
 		const double Radius = FMath::Max(1., FMath::Min(Centre.X, Centre.Y) - 6.);
+		static const FSlateRoundedBoxBrush Disc(FLinearColor::White);
+		FSlateDrawElement::MakeBox(Out, Layer, Geo.ToPaintGeometry(FVector2f(Radius*2,Radius*2),
+			FSlateLayoutTransform(FVector2f(Centre.X-Radius,Centre.Y-Radius))), &Disc, ESlateDrawEffect::None, FLinearColor(.014f,.019f,.022f,.64f));
+		++Layer;
 		for (double Scale : {.5, 1.})
 		{
 			TArray<FVector2D> Ring;
@@ -102,9 +147,9 @@ public:
 				const double A = UE_TWO_PI * I / 40.;
 				Ring.Add(Centre + FVector2D(FMath::Cos(A), FMath::Sin(A)) * Radius * Scale);
 			}
-			Stroke(Out, Layer, Geo, Ring, FLinearColor(.24f, .38f, .40f), 1);
+			Stroke(Out, Layer, Geo, Ring, FLinearColor(1, 1, 1, Scale == 1. ? .65f : .13f), 1);
 		}
-		Stroke(Out, Layer, Geo, {Centre + FVector2D(-3, 3), Centre + FVector2D(0, -4), Centre + FVector2D(3, 3)}, Paper, 2);
+		Stroke(Out, Layer, Geo, {Centre + FVector2D(-3, 3), Centre + FVector2D(0, -4), Centre + FVector2D(3, 3)}, Amber, 2);
 		for (const auto& Contact : Contacts)
 		{
 			const FVector2D P = Centre + Contact.Offset * Radius;
@@ -162,59 +207,86 @@ private:
 void STPFieldHUD::Construct(const FArguments&)
 {
 	SetVisibility(EVisibility::HitTestInvisible);
-	Location = Label(TEXT("Acquiring signal"), 16, Signal, true);
-	Objective = Label(TEXT(""), 14);
-	ObjectiveDetail = Label(TEXT(""), 12, Amber, true);
-	VitalText = Label(TEXT("Health"), 12, Paper, true);
-	ShieldText = Label(TEXT("Shield"), 12, Signal, true);
-	Health = Meter(Paper);
-	Shield = Meter(Signal);
-	Weapon = Label(TEXT(""), 13, Signal, true);
-	Ammo = Label(TEXT(""), 23, Paper, true);
-	Notice = Label(TEXT(""), 15, Amber, true);
-	AlertText = Label(TEXT(""), 16, Amber, true);
-	Notice->SetJustification(ETextJustify::Center);
-	AlertText->SetJustification(ETextJustify::Center);
-	auto Skills = SNew(SWrapBox).UseAllottedSize(true);
-	for (int32 Index = 0; Index < 4; ++Index)
+	auto FieldLabel = [](int32 Size, FLinearColor Color = Paper, bool Bold = false)
 	{
-		auto Ability = Label(TEXT(""), 12, Signal, true);
-		Abilities.Add(Ability);
-		Skills->AddSlot().Padding(0, 0, 14, 2)[Ability];
+		auto Text = Label(TEXT(""), Size, Color, Bold);
+		Text->SetAutoWrapText(false);
+		Text->SetShadowOffset(FVector2D(1,1));
+		Text->SetShadowColorAndOpacity(Ink);
+		return Text;
+	};
+	Location = FieldLabel(12,Paper,true);
+	Objective = FieldLabel(12);
+	Objective->SetAutoWrapText(true);
+	ObjectiveDetail = FieldLabel(10,Amber);
+	VitalText = FieldLabel(17,Paper,true);
+	ShieldText = FieldLabel(11);
+	Health = Meter(Paper);
+	Shield = Meter(FLinearColor(.58f,.78f,.87f));
+	Weapon = FieldLabel(10);
+	Ammo = FieldLabel(25,Paper,true);
+	Reserve = FieldLabel(12);
+	Notice = FieldLabel(15,Amber,true);
+	AlertText = FieldLabel(15,Amber,true);
+	ActionText = FieldLabel(13,Paper,true);
+	auto Skills = SNew(SHorizontalBox);
+	const TCHAR* Names[] = {TEXT("Melee"),TEXT("Grenade"),TEXT("Class"),TEXT("Ultimate")};
+	const TCHAR* Keys[] = {TEXT("V"),TEXT("G"),TEXT("Q"),TEXT("X")};
+	const FLinearColor Glass(.015f,.019f,.022f,.52f);
+	for (int32 I = 0; I < 4; ++I)
+	{
+		const FString File = FPaths::ProjectContentDir() / TEXT("Slate/Field") / (FString(Names[I]) + TEXT(".png"));
+		const auto Icon = MakeShared<FSlateDynamicImageBrush>(FName(*File), FVector2D(24,24));
+		AbilityIcons.Add(Icon);
+		auto Status = FieldLabel(11,Paper,true);
+		Abilities.Add(Status);
+		TSharedPtr<SImage> Glyph;
+		auto TileWidget = Fill(Glass,SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ Label(Names[I],10) ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center).Padding(0,2)[ SNew(SOverlay)
+				+ SOverlay::Slot().HAlign(HAlign_Center)[ SAssignNew(Glyph,SImage).Image(&Icon.Get()) ]
+				+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[ Status ] ]
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ Fill(Paper,Label(Keys[I],9,Ink,true),FMargin(4,0)) ],
+			FMargin(4,3));
+		AbilityTiles.Add(TileWidget);
+		AbilityImages.Add(Glyph);
+		Skills->AddSlot().AutoWidth().Padding(2,0)[ SNew(SBox).WidthOverride(58)[ TileWidget ] ];
 	}
+	Prompt = Fill(Glass,SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().AutoWidth()[ Fill(Paper,Label(TEXT("E / D-pad right"),10,Ink,true),FMargin(6,2)) ]
+		+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0,0,0)[ ActionText.ToSharedRef() ],FMargin(6,4));
+	Prompt->SetVisibility(EVisibility::Collapsed);
 
 	ChildSlot.Padding(18)[ SNew(SOverlay)
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Top)[ SAssignNew(Compass,STPFieldCompass) ]
 		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Top)
-		[ SNew(SBox).WidthOverride(435)
-			[ Panel(SNew(SHorizontalBox)
-				+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)
-				[ SAssignNew(Radar, STPFieldRadar) ]
-				+ SHorizontalBox::Slot().FillWidth(1).Padding(12, 0, 0, 0).VAlign(VAlign_Center)
-				[ SNew(SVerticalBox)
-					+ SVerticalBox::Slot().AutoHeight()[ Location.ToSharedRef() ]
-					+ SVerticalBox::Slot().AutoHeight().Padding(0, 3)[ Objective.ToSharedRef() ]
-					+ SVerticalBox::Slot().AutoHeight()[ ObjectiveDetail.ToSharedRef() ] ]) ] ]
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[ SAssignNew(Reticle, STPFieldReticle) ]
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0, 100, 0, 0)
-		[ AlertText.ToSharedRef() ]
-		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0, 0, 0, 116)
+		[ SNew(SBox).WidthOverride(220)[ SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Left)[ SAssignNew(Radar,STPFieldRadar) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(4,5,0,1)[ Location.ToSharedRef() ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(4,0)[ Objective.ToSharedRef() ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(4,1)[ ObjectiveDetail.ToSharedRef() ] ] ]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center)[ SAssignNew(Reticle,STPFieldReticle) ]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0,72,0,0)[ Prompt.ToSharedRef() ]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Center).Padding(0,146,0,0)[ AlertText.ToSharedRef() ]
+		+ SOverlay::Slot().HAlign(HAlign_Center).VAlign(VAlign_Bottom).Padding(0,0,0,80)
 		[ SNew(SBox).MaxDesiredWidth(460)[ Notice.ToSharedRef() ] ]
-		+ SOverlay::Slot().VAlign(VAlign_Bottom)
+		+ SOverlay::Slot().HAlign(HAlign_Left).VAlign(VAlign_Bottom)
+		[ SNew(SBox).WidthOverride(162)[ SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[ ShieldText.ToSharedRef() ]
+			+ SVerticalBox::Slot().AutoHeight()[ SNew(SBox).HeightOverride(3)[ Shield.ToSharedRef() ] ]
+			+ SVerticalBox::Slot().AutoHeight()[ VitalText.ToSharedRef() ]
+			+ SVerticalBox::Slot().AutoHeight()[ SNew(SBox).HeightOverride(6)[ Health.ToSharedRef() ] ] ] ]
+		+ SOverlay::Slot().HAlign(HAlign_Right).VAlign(VAlign_Bottom)
 		[ SNew(SHorizontalBox)
-			+ SHorizontalBox::Slot().FillWidth(1.7f).HAlign(HAlign_Left).VAlign(VAlign_Bottom)
-			[ SNew(SBox).WidthOverride(430)[ Panel(SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[ ShieldText.ToSharedRef() ]
-				+ SVerticalBox::Slot().AutoHeight()[ SNew(SBox).HeightOverride(6)[ Shield.ToSharedRef() ] ]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 3, 0, 0)[ VitalText.ToSharedRef() ]
-				+ SVerticalBox::Slot().AutoHeight()[ SNew(SBox).HeightOverride(6)[ Health.ToSharedRef() ] ]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 7, 0, 0)[ Skills ]) ] ]
-			+ SHorizontalBox::Slot().FillWidth(1).HAlign(HAlign_Right).VAlign(VAlign_Bottom).Padding(8, 0, 0, 0)
-			[ Panel(SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()[ Weapon.ToSharedRef() ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[ SNew(SBox).WidthOverride(88).HeightOverride(37)[ SAssignNew(Silhouette,SImage) ] ]
+				+ SVerticalBox::Slot().AutoHeight().HAlign(HAlign_Center)[ Weapon.ToSharedRef() ] ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(8,0,12,0)[ SNew(SVerticalBox)
 				+ SVerticalBox::Slot().AutoHeight()[ Ammo.ToSharedRef() ]
-				+ SVerticalBox::Slot().AutoHeight()[ Label(TEXT("Interact   E / D-pad right"), 12, Muted) ]
-				+ SVerticalBox::Slot().AutoHeight()[ Label(TEXT("Director   Tab / Menu"), 12, Muted) ]) ] ]
+				+ SVerticalBox::Slot().AutoHeight()[ Reserve.ToSharedRef() ] ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Bottom)[ Skills ] ]
 	];
+
 }
 
 void STPFieldHUD::SetNotice(const FString& Message) { SetText(Notice, Message); }
@@ -240,20 +312,29 @@ void STPFieldHUD::Refresh(ATPExpeditionController& PC, ATPActivityDirector* Dire
 	AlertText->SetColorAndOpacity(Now < HurtUntil || State.bDowned ? Alert : Amber);
 	Health->SetPercent(State.MaxHealth > 0 ? State.Health / State.MaxHealth : 0.f);
 	Shield->SetPercent(State.MaxShield > 0 ? State.Shield / State.MaxShield : 0.f);
-	SetText(VitalText, FString::Printf(TEXT("HEALTH   %.0f / %.0f"), State.Health, State.MaxHealth));
-	SetText(ShieldText, FString::Printf(TEXT("SHIELD   %.0f / %.0f"), State.Shield, State.MaxShield));
-	SetText(Weapon, FString::Printf(TEXT("%02d   %s"), State.ActiveSlot + 1, *Name(State.WeaponId)));
-	SetText(Ammo, State.bReloading ? TEXT("Reloading") : FString::Printf(TEXT("%d / %d"), State.Magazine, State.Reserve));
-	const TCHAR* Names[] = {TEXT("Melee"), TEXT("Grenade"), TEXT("Class"), TEXT("Ultimate")};
+	Compass->Update(PC.GetControlRotation().Yaw);
+	SetText(VitalText, FString::Printf(TEXT("+  %.0f"), State.Health));
+	SetText(ShieldText, FString::Printf(TEXT("SHIELD  %.0f"), State.Shield));
+	const auto* Definition = Guardian ? Guardian->FindWeapon(State.WeaponId) : nullptr;
+	Silhouette->SetImage(WeaponIcon(Definition ? Definition->Presentation.Model.Get() : nullptr));
+	Silhouette->SetVisibility(State.WeaponId.IsNone() ? EVisibility::Collapsed : EVisibility::HitTestInvisible);
+	SetText(Weapon, Name(State.WeaponId));
+	SetText(Ammo, FString::FromInt(State.Magazine));
+	SetText(Reserve, State.bReloading ? TEXT("Reloading") : FString::FromInt(State.Reserve));
+	const bool CanInteract = Guardian && !State.bDowned && !PC.InteractionPrompt.IsNone();
+	Prompt->SetVisibility(CanInteract ? EVisibility::HitTestInvisible : EVisibility::Collapsed);
+	if (CanInteract) SetText(ActionText, Name(PC.InteractionPrompt));
 	for (int32 Index = 0; Index < Abilities.Num(); ++Index)
 	{
 		const auto Slot = static_cast<ETPAbilitySlot>(Index);
-		const bool bUnlocked = Guardian && Guardian->IsAbilityUnlocked(Slot);
-		const float Time = bUnlocked ? Guardian->GetAbilityCooldownRemaining(Slot) : 0;
-		const FString StateText = !bUnlocked ? TEXT("locked") : Time > 0 ?
-			FString::Printf(TEXT("%ds"), FMath::CeilToInt(Time)) : TEXT("ready");
-		SetText(Abilities[Index], FString::Printf(TEXT("%s  %s"), Names[Index], *StateText));
-		Abilities[Index]->SetColorAndOpacity(!bUnlocked || Time > 0 ? Muted : Signal);
+		const bool Unlocked = Guardian && Guardian->IsAbilityUnlocked(Slot);
+		const float Time = Unlocked ? Guardian->GetAbilityCooldownRemaining(Slot) : 0;
+		const bool Ready = Unlocked && !State.bDowned && Time <= 0;
+		SetText(Abilities[Index], !Unlocked ? TEXT("Locked") : State.bDowned ? TEXT("Down") :
+			Time > 0 ? FString::Printf(TEXT("%ds"), FMath::CeilToInt(Time)) : TEXT(""));
+		AbilityTiles[Index]->SetRenderOpacity(Ready ? 1.f : .82f);
+		AbilityImages[Index]->SetRenderOpacity(Ready ? 1.f : .17f);
+		Abilities[Index]->SetColorAndOpacity(Time > 0 ? Amber : Paper);
 	}
 
 	SetText(Location, Director ? ATPActivityDirector::GetActivityDisplayName(Director->ActivityId) : TEXT("Acquiring signal"));

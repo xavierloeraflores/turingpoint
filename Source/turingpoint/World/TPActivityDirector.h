@@ -59,6 +59,7 @@ public:
 	UPROPERTY(Replicated, BlueprintReadOnly) float Deadline = 0;
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly) TObjectPtr<UTPGrayboxLayout> Layout;
 
+	FName InteractionTarget(APawn* Pawn, int32& Slot) const;
 	void EnemyHit(AController* Source);
 	void EnemyDied(ATPEncounterEnemy* Enemy, AController* Source);
 	void BossPhaseChanged(ATPEncounterEnemy* Enemy, int32 Phase);

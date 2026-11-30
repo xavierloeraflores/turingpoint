@@ -64,12 +64,17 @@ bool FTPExpeditionTest::RunTest(const FString& Parameters)
 	const FVector Cache = Mode->Director->Layout->Cache(0);
 	Guardian->TeleportTo(Cache + FVector(-110, 0, 100), FRotator::ZeroRotator);
 	const int32 Scrap = Player->Progression->GetCurrency(TEXT("Scrap"));
-	Worlds.TickAll(4);
+	TestTrue(TEXT("Owner sees the available cache binding"), Worlds.TickUntil([&]
+	{
+		return Owner->InteractionPrompt == TEXT("GatherSalvage");
+	}));
 	Owner->ServerInteract();
 	TestTrue(TEXT("A world interaction updates the owner's persistent wallet"), Worlds.TickUntil([&]
 	{
 		return Owner->GetExpeditionState()->Progression->GetCurrency(TEXT("Scrap")) == Scrap + 2;
 	}));
+
+	TestTrue(TEXT("Depleted cache loses its prompt"), Worlds.TickUntil([&] { return Owner->InteractionPrompt.IsNone(); }));
 
 	Owner->GetExpeditionState()->Progression->ServerRequestAction(ETPProfileAction::SelectClass, TEXT("Strider"), {});
 	TestTrue(TEXT("Profile class selection reaches the replicated pawn"), Worlds.TickUntil([&]
