@@ -55,6 +55,10 @@ public:
 	UFUNCTION(BlueprintCallable, BlueprintAuthorityOnly, Category="Guardian|Animation") void PlayInteraction();
 	UPROPERTY(BlueprintAssignable, Category="Guardian") FTPGuardianDowned OnGuardianDowned;
 
+	const FTPWeaponDefinition* FindWeapon(FName Id) const;
+
+	int32 MagazineCapacity(const FTPWeaponSlot& Slot, const FTPWeaponDefinition& Def) const;
+
 	// Native server-side primitives also used by the granted GAS abilities.
 	void FinishGuardianAbility(ETPAbilitySlot Slot, float Seconds);
 	bool LaunchFlux(float BaseDamage, float Radius, float Speed, float Gravity, UMaterialInterface* ProjectileMaterial = nullptr);
@@ -127,7 +131,6 @@ private:
 	void BuildCatalog();
 	void InitializeLoadout();
 	const FTPGuardianClassDefinition* FindClassDefinition(FName Id) const;
-	const FTPWeaponDefinition* FindWeapon(FName Id) const;
 	const FTPWeaponSlot* CurrentSlot() const;
 	void ApplyClassPassives(bool bInitial);
 	void GrantAbilities();
@@ -162,7 +165,6 @@ private:
 	void CompleteReload();
 	void CancelReload();
 	void EquipSlot(int32 Index);
-	int32 MagazineCapacity(const FTPWeaponSlot& Slot, const FTPWeaponDefinition& Def) const;
 	void ReturnExcessAmmo(FTPWeaponSlot& Slot, const FTPWeaponDefinition& Def);
 	float PowerMultiplier() const;
 	FHitResult TraceShot(const FVector& Start, const FVector& Direction, const FTPWeaponDefinition& Def) const;

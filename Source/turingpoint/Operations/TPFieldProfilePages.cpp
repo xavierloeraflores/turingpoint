@@ -78,24 +78,6 @@ void STPFieldMenu::Character()
 		XP += FString::Printf(TEXT("   /   Next level at %d XP"), Catalog.LevelThresholds[Component.GetLevel()]);
 	Line(XP);
 	Line(Balance(Profile.Currencies));
-	Section(TEXT("Class configuration"));
-	for (FName Id : SortedIds(Catalog.Classes))
-	{
-		const auto& Def = Catalog.Classes.FindChecked(Id);
-		const bool bActive = Id == Profile.ClassId;
-		const int32 Level = Catalog.LevelForExperience(TPProgression::Counter(Profile.ClassExperience, Id));
-		Action(Id.ToString(), FString::Printf(TEXT("%s   /   Level %d%s"), *Name(Id), Level,
-			bActive ? TEXT("   /   Selected") : TEXT("   /   Select class")),
-			[this, Id] { Request(ETPProfileAction::SelectClass, Id); }, !bActive, bActive);
-		Line(Def.Description.ToString());
-		TArray<FString> Skills;
-		for (FName Ability : SortedIds(Def.Abilities))
-		{
-			const int32 Required = Def.Abilities.FindChecked(Ability);
-			Skills.Add(Name(Ability) + (Level >= Required ? TEXT(" ready") : FString::Printf(TEXT(" at Lv %d"), Required)));
-		}
-		Line(FString::Join(Skills, TEXT("   •   ")));
-	}
 	Section(TEXT("Equipment loadouts"));
 	for (FName Id : Catalog.LoadoutSlots)
 	{
@@ -117,6 +99,31 @@ void STPFieldMenu::Character()
 		}
 		Action(TEXT("save/") + Id.ToString(), Saved ? TEXT("Replace with current equipment") : TEXT("Save current equipment"),
 			[this, Id] { Request(ETPProfileAction::SaveLoadout, Id); });
+	}
+}
+
+void STPFieldMenu::Abilities()
+{
+	auto& Component = *Progression();
+	const auto& Profile = Component.GetProfile();
+	const auto& Catalog = Component.GetCatalog();
+	Section(TEXT("Class configuration"));
+	for (FName Id : SortedIds(Catalog.Classes))
+	{
+		const auto& Def = Catalog.Classes.FindChecked(Id);
+		const bool bActive = Id == Profile.ClassId;
+		const int32 Level = Catalog.LevelForExperience(TPProgression::Counter(Profile.ClassExperience, Id));
+		Action(Id.ToString(), FString::Printf(TEXT("%s   /   Level %d%s"), *Name(Id), Level,
+			bActive ? TEXT("   /   Selected") : TEXT("   /   Select class")),
+			[this, Id] { Request(ETPProfileAction::SelectClass, Id); }, !bActive, bActive);
+		Line(Def.Description.ToString());
+		TArray<FString> Skills;
+		for (FName Ability : SortedIds(Def.Abilities))
+		{
+			const int32 Required = Def.Abilities.FindChecked(Ability);
+			Skills.Add(Name(Ability) + (Level >= Required ? TEXT(" ready") : FString::Printf(TEXT(" at Lv %d"), Required)));
+		}
+		Line(FString::Join(Skills, TEXT("   •   ")));
 	}
 }
 

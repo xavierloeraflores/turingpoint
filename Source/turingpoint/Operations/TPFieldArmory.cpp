@@ -1,0 +1,184 @@
+#include "Operations/TPFieldMenu.h"
+#include "Operations/TPExpedition.h"
+#include "Operations/TPFieldStyle.h"
+#include "Guardian/TPGuardianCharacter.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Components/Viewport.h"
+#include "Animation/AnimationAsset.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/SBoxPanel.h"
+
+using namespace TPFieldStyle;
+
+namespace
+{
+	// Each preview owns a private render world. Only cosmetic mesh components are created there.
+	class SModelPlate : public SCompoundWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SModelPlate) : _Body(nullptr), _Weapon(nullptr) {}
+			SLATE_ARGUMENT(USkeletalMeshComponent*, Body)
+			SLATE_ARGUMENT(const FTPWeaponPresentation*, Weapon)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args)
+		{
+			const bool bPortrait = Args._Body != nullptr;
+			const FLinearColor Background = bPortrait ? Charcoal : Stock;
+			Viewport.Reset(NewObject<UViewport>());
+			Viewport->SetBackgroundColor(Background);
+			auto ModelView = Viewport->TakeWidget();
+			Viewport->SetLightIntensity(4.f);
+			Viewport->SetSkyIntensity(1.5f);
+			Viewport->SetShowFlag(TEXT("EyeAdaptation"), false);
+			auto* Actor = Viewport->Spawn(AActor::StaticClass());
+			if (Actor && bPortrait)
+			{
+				auto* Mesh = NewObject<USkeletalMeshComponent>(Actor);
+				Mesh->SetSkeletalMesh(Args._Body->GetSkeletalMeshAsset());
+				for (int32 I = 0; I < Args._Body->GetNumMaterials(); ++I)
+					Mesh->SetMaterial(I, Args._Body->GetMaterial(I));
+				Actor->SetRootComponent(Mesh);
+				Mesh->RegisterComponent();
+				Mesh->SetWorldRotation(FRotator(0, -90, 0));
+				if (Args._Weapon && Args._Weapon->Idle)
+					Mesh->PlayAnimation(Args._Weapon->Idle, true);
+				const auto Bounds = Mesh->Bounds;
+				const FVector Target = Bounds.Origin + FVector::UpVector * Bounds.BoxExtent.Z * .40;
+				const FVector Camera = Target + FVector(.92, .38, .03) * Bounds.BoxExtent.Z * .94;
+				Viewport->SetViewLocation(Camera);
+				Viewport->SetViewRotation((Target - Camera).Rotation());
+			}
+			else if (Actor && Args._Weapon && Args._Weapon->Model)
+			{
+				auto* Mesh = NewObject<UStaticMeshComponent>(Actor);
+				Mesh->SetStaticMesh(Args._Weapon->Model);
+				Actor->SetRootComponent(Mesh);
+				Mesh->RegisterComponent();
+				Mesh->SetWorldRotation(Args._Weapon->ModelRotation);
+				Mesh->SetWorldScale3D(Args._Weapon->ModelScale);
+				const auto Bounds = Mesh->Bounds;
+				const double Distance = Bounds.BoxExtent.Y + FMath::Max(Bounds.BoxExtent.X, 2.15 * Bounds.BoxExtent.Z) * 1.13;
+				const FVector Camera = Bounds.Origin + FVector(.025, -1, .075) * Distance;
+				Viewport->SetViewLocation(Camera);
+				Viewport->SetViewRotation((Bounds.Origin - Camera).Rotation());
+			}
+			ChildSlot[ Fill(Background, SNew(SScaleBox).Stretch(EStretch::ScaleToFit)
+				[ SNew(SBox).WidthOverride(bPortrait ? 360 : 560).HeightOverride(bPortrait ? 348 : 258)
+					[ ModelView ] ]) ];
+		}
+
+		~SModelPlate()
+		{
+			ChildSlot.DetachWidget();
+			if (Viewport) Viewport->ReleaseSlateResources(true);
+		}
+
+	private:
+		TStrongObjectPtr<UViewport> Viewport;
+	};
+
+	TSharedRef<SWidget> ScaleMarks()
+	{
+		auto Marks = SNew(SHorizontalBox);
+		for (int32 Tick = 0; Tick < 40; ++Tick)
+		{
+			Marks->AddSlot().FillWidth(1).HAlign(HAlign_Left).VAlign(VAlign_Top)
+				[ SNew(SBox).WidthOverride(1).HeightOverride(Tick % 5 == 0 ? 7 : 3)
+					[ Fill(Hairline, SNullWidget::NullWidget) ] ];
+		}
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[ Rule() ]
+			+ SVerticalBox::Slot().AutoHeight()[ Marks ];
+	}
+
+	TSharedRef<SWidget> Stat(const FString& Title, const FString& Value)
+	{
+		return SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[ Rule() ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 2)[ Caption(Title) ]
+			+ SVerticalBox::Slot().AutoHeight()[ Label(Value, 24, Charcoal) ];
+	}
+}
+
+void STPFieldMenu::Armory()
+{
+	const auto* Guardian = Owner.IsValid() ? Cast<ATPGuardianCharacter>(Owner->GetPawn()) : nullptr;
+	const auto Slots = Guardian ? Guardian->GetWeaponSlots() : TArray<FTPWeaponSlot>();
+	if (Slots.IsEmpty())
+	{
+		Line(TEXT("Waiting for equipped weapons."));
+		return;
+	}
+	SelectedSlot = FMath::Clamp(SelectedSlot, 0, Slots.Num() - 1);
+	const auto& Slot = Slots[SelectedSlot];
+	const auto* Weapon = Guardian->FindWeapon(Slot.WeaponId);
+	if (!Weapon)
+	{
+		Line(TEXT("Weapon inspection unavailable."));
+		return;
+	}
+	const FString WeaponName = Name(Slot.WeaponId);
+	const FString Mode = StaticEnum<ETPShotMode>()->GetDisplayNameTextByValue(int64(Weapon->Mode)).ToString();
+	auto Primary = SNew(SHorizontalBox)
+		+ SHorizontalBox::Slot().FillWidth(1)[ Stat(TEXT("Base damage"), FString::SanitizeFloat(Weapon->Damage, 1)) ]
+		+ SHorizontalBox::Slot().FillWidth(1)[ Stat(TEXT("Base reload"), FString::Printf(TEXT("%.2f s"), Weapon->ReloadSeconds)) ]
+		+ SHorizontalBox::Slot().FillWidth(1)[ Stat(TEXT("Magazine"), FString::FromInt(Guardian->MagazineCapacity(Slot, *Weapon))) ];
+	auto Model = SNew(SModelPlate).Weapon(&Weapon->Presentation);
+	auto Row = SNew(SHorizontalBox);
+	if (bWeaponDetails)
+	{
+		Heading->SetText(FText::FromString(WeaponName));
+		auto Stats = SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[ Caption(TEXT("Stats")) ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 12)[ Primary ]
+			+ SVerticalBox::Slot().AutoHeight()[ SNew(SHorizontalBox)
+				+ SHorizontalBox::Slot().FillWidth(1)[ Stat(TEXT("Range"), FString::Printf(TEXT("%.0f m"), Weapon->Range / 100.f)) ]
+				+ SHorizontalBox::Slot().FillWidth(1)[ Stat(TEXT("Shot interval"), FString::Printf(TEXT("%.3g s"), Weapon->SecondsPerShot)) ]
+				+ SHorizontalBox::Slot().FillWidth(1)[ Stat(TEXT("Pellets"), FString::FromInt(Weapon->Pellets)) ] ]
+			+ SVerticalBox::Slot().AutoHeight().Padding(0, 24, 0, 4)[ Caption(TEXT("Perk  /  Attachment")) ]
+			+ SVerticalBox::Slot().AutoHeight()[ Label(StaticEnum<ETPWeaponPerk>()->GetDisplayNameTextByValue(int64(Slot.Perk)).ToString()
+				+ TEXT("   /   ") + StaticEnum<ETPAttachment>()->GetDisplayNameTextByValue(int64(Slot.Attachment)).ToString(), 18, Charcoal) ];
+		Row->AddSlot().FillWidth(1.1f).Padding(0, 0, 24, 0)[ SNew(SVerticalBox)
+			+ SVerticalBox::Slot().AutoHeight()[ Caption(Name(Weapon->AmmoType) + TEXT("   /   ") + Mode) ]
+			+ SVerticalBox::Slot().AutoHeight()[ Model ] ];
+		Row->AddSlot().FillWidth(1)[ Stats ];
+		Body->AddSlot().AutoHeight()[ Row ];
+		Action(TEXT("return"), TEXT("Back to armory"), [this] { bWeaponDetails = false; Rebuild(true); });
+		return;
+	}
+
+	const auto State = Guardian->GetGuardianHUDState();
+	auto Portrait = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().FillHeight(1)[ SNew(SModelPlate).Body(Guardian->GetMesh()).Weapon(&Weapon->Presentation) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(14, 0)[ Rule() ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(14, 12)[ Caption(TEXT("FRAME   /   ") + Name(State.ClassId), Stock) ];
+	Row->AddSlot().FillWidth(.33f)[ Fill(Charcoal, Portrait) ];
+	auto Rack = SNew(SVerticalBox);
+	Rack->AddSlot().AutoHeight().Padding(0, 0, 0, 12)[ Caption(TEXT("Equipped slots")) ];
+	for (int32 I = 0; I < Slots.Num(); ++I)
+	{
+		const FString Key = FString::Printf(TEXT("slot/%02d"), I + 1);
+		Rack->AddSlot().AutoHeight().Padding(0, 0, 0, 8)[ Control(Key,
+			FString::Printf(TEXT("%02d\n\n%s"), I + 1, *Name(Slots[I].WeaponId)),
+			[this, I] { SelectedSlot = I; Rebuild(); }, I == SelectedSlot) ];
+	}
+	Row->AddSlot().FillWidth(.21f).Padding(16, 0)[ Rack ];
+	auto Inspection = SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()[ Caption(TEXT("Weapon inspection")) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8)[ Label(WeaponName, 31, Charcoal) ]
+		+ SVerticalBox::Slot().AutoHeight()[ Caption(FString::Printf(TEXT("Slot  %02d    /    %s"), SelectedSlot + 1, *Mode)) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 8, 0, 0)[ ScaleMarks() ]
+		+ SVerticalBox::Slot().FillHeight(1).Padding(0, 4)[ Model ]
+		+ SVerticalBox::Slot().AutoHeight()[ Primary ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(0, 9, 0, 0)[ Control(TEXT("inspect"), TEXT("Inspect weapon"),
+			[this] { bWeaponDetails = true; Rebuild(true); }) ];
+	Row->AddSlot().AutoWidth()[ SNew(SBox).WidthOverride(1)[ Fill(Hairline, SNullWidget::NullWidget) ] ];
+	Row->AddSlot().FillWidth(.45f).Padding(16, 0, 0, 0)[ Inspection ];
+	Body->AddSlot().AutoHeight()[ Row ];
+	Body->AddSlot().AutoHeight().HAlign(HAlign_Right).Padding(0, 10)[ Control(TEXT("items"), TEXT("Manage items"),
+		[this] { SelectPage(ETPFieldPage::Inventory); }) ];
+}

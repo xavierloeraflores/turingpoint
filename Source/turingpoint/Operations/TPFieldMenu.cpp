@@ -1,4 +1,6 @@
 #include "Operations/TPFieldMenu.h"
+#include "Guardian/TPGuardianCharacter.h"
+#include "Brushes/SlateColorBrush.h"
 
 #include "Operations/TPExpedition.h"
 #include "Operations/TPFieldStyle.h"
@@ -21,55 +23,70 @@ using namespace TPFieldStyle;
 
 namespace
 {
-	const TCHAR* Pages[] = {TEXT("Destinations"), TEXT("Fireteam"), TEXT("Character"), TEXT("Inventory"),
-		TEXT("Exchange"), TEXT("Journal"), TEXT("Settings")};
+	const TCHAR* Pages[] = {TEXT("Character"), TEXT("Armory"), TEXT("Abilities"), TEXT("Destinations"), TEXT("Fireteam"),
+		TEXT("Inventory"), TEXT("Exchange"), TEXT("Journal"), TEXT("Settings")};
 	static_assert(UE_ARRAY_COUNT(Pages) == static_cast<int32>(ETPFieldPage::Count));
+
+	const FButtonStyle& FlatButton()
+	{
+		static const FButtonStyle Style = [] {
+			FSlateColorBrush Normal(FLinearColor::White);
+			FSlateColorBrush Hover(FLinearColor(.82f, .82f, .82f));
+			return FButtonStyle().SetNormal(Normal).SetHovered(Hover).SetPressed(Hover)
+				.SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0));
+		}();
+		return Style;
+	}
 
 	TSharedRef<SButton> Button(const FString& Text, TFunction<void()> Run, bool bSelected = false)
 	{
-		return SNew(SButton).HAlign(HAlign_Fill)
-			.ButtonColorAndOpacity(bSelected ? FLinearColor(.11f, .32f, .28f) : Surface)
-			.ContentPadding(FMargin(12, 6))
+		return SNew(SButton).ButtonStyle(&FlatButton()).HAlign(HAlign_Fill)
+			.ButtonColorAndOpacity(bSelected ? Orange : Tile).ContentPadding(FMargin(14, 9))
 			.OnClicked_Lambda([Run = MoveTemp(Run)] { Run(); return FReply::Handled(); })
-			[ Label(Text, 14, bSelected ? Signal : Paper, bSelected) ];
+			[ Label(Text, 15, Charcoal) ];
 	}
 }
 
 void STPFieldMenu::Construct(const FArguments& Args)
 {
 	Owner = Args._Controller;
-	Heading = Label(TEXT(""), 25, Paper, true);
-	Summary = Label(TEXT(""), 13, Muted);
-	Banner = Label(TEXT(""), 13, Amber, true);
+	Heading = Label(TEXT(""), 43, Charcoal);
+	Register = Caption(TEXT(""));
+	Summary = Caption(TEXT(""), Stock);
+	Banner = Label(TEXT(""), 13, Charcoal, true);
 	auto Nav = SNew(SWrapBox).UseAllottedSize(true);
 	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Pages); ++Index)
 	{
 		const auto Tab = static_cast<ETPFieldPage>(Index);
-		auto TabButton = Button(Pages[Index], [this, Tab] { SelectPage(Tab); });
-		Nav->AddSlot().Padding(0, 0, 3, 3)[ TabButton ];
+		auto TabButton = SNew(SButton).ButtonStyle(&FlatButton()).ButtonColorAndOpacity(Charcoal)
+			.ContentPadding(FMargin(9, 7)).OnClicked_Lambda([this, Tab] { SelectPage(Tab); return FReply::Handled(); })
+			[ SNew(SVerticalBox)
+				+ SVerticalBox::Slot().AutoHeight()[ Caption(Pages[Index], Stock) ]
+				+ SVerticalBox::Slot().AutoHeight().Padding(0, 5, 0, 0)
+				[ SNew(SBox).HeightOverride(3)[ SNew(SBorder).Padding(0).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+					.BorderBackgroundColor_Lambda([this, Tab] { return Page == Tab ? Orange : Charcoal; }) ] ] ];
+		Nav->AddSlot()[ TabButton ];
 		Tabs.Add(TabButton);
 	}
-	auto Close = Button(TEXT("Resume"), [this] { if (Owner.IsValid()) Owner->ToggleDirector(); });
-	Nav->AddSlot().Padding(0, 0, 3, 3)[ Close ];
+	auto Close = Button(TEXT("[ TAB ]   Close"), [this] { if (Owner.IsValid()) Owner->ToggleDirector(); });
 	Tabs.Add(Close);
-	ChildSlot
-	[ SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(.005f, .012f, .018f, .78f)).Padding(14)
-		.HAlign(HAlign_Center)
-		[ SNew(SBox).WidthOverride(910)
-			[ Panel(SNew(SVerticalBox)
-				+ SVerticalBox::Slot().AutoHeight()
-				[ SNew(SHorizontalBox)
-					+ SHorizontalBox::Slot().FillWidth(1)[ Label(TEXT("FIELD DIRECTOR"), 13, Signal, true) ]
-					+ SHorizontalBox::Slot().AutoWidth()[ Summary.ToSharedRef() ] ]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 7)[ Nav ]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 0, 0, 6)[ Heading.ToSharedRef() ]
-				+ SVerticalBox::Slot().FillHeight(1)
-				[ SAssignNew(Scroll, SScrollBox).ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
-					+ SScrollBox::Slot()[ SAssignNew(Body, SVerticalBox) ] ]
-				+ SVerticalBox::Slot().AutoHeight().Padding(0, 5)[ Banner.ToSharedRef() ]
-				+ SVerticalBox::Slot().AutoHeight()[ Label(TEXT("Q / E or bumpers   Page     •     ↑ / ↓ or D-pad   Select     •     Enter / A   Use     •     Esc / B   Back"), 12, Muted) ],
-				FMargin(18, 12)) ] ] ];
+	ChildSlot[ Fill(Stock, SNew(SVerticalBox)
+		+ SVerticalBox::Slot().AutoHeight()
+		[ Fill(Charcoal, SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center).Padding(0, 0, 20, 0)[ Caption(TEXT("//  TURING POINT"), Orange) ]
+			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[ Nav ]
+			+ SHorizontalBox::Slot().AutoWidth().VAlign(VAlign_Center)[ Summary.ToSharedRef() ], FMargin(30, 8)) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(32, 14, 32, 0)[ Register.ToSharedRef() ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(32, 1, 32, 9)[ Heading.ToSharedRef() ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(32, 0)[ Rule(Charcoal) ]
+		+ SVerticalBox::Slot().FillHeight(1).Padding(32, 12)[ SAssignNew(Scroll, SScrollBox)
+			.ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
+			+ SScrollBox::Slot()[ SAssignNew(Body, SVerticalBox) ] ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(32, 0)[ Banner.ToSharedRef() ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(32, 0)[ Rule(Charcoal) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(32, 7)[ SNew(SHorizontalBox)
+			+ SHorizontalBox::Slot().FillWidth(1).VAlign(VAlign_Center)[ Caption(TEXT("Q / E   Page      Up / Down   Select      Enter   Use      Esc   Back")) ]
+			+ SHorizontalBox::Slot().AutoWidth()[ Close ] ]) ];
 }
 
 UTPProgressionComponent* STPFieldMenu::Progression() const
@@ -81,8 +98,18 @@ UTPProgressionComponent* STPFieldMenu::Progression() const
 void STPFieldMenu::Open()
 {
 	bConfirmDismantle = bConfirmLeave = false;
-	Refresh();
-	Rebuild(true);
+	Page = ETPFieldPage::Armory;
+	bWeaponDetails = false;
+	const auto* Guardian = Owner.IsValid() ? Cast<ATPGuardianCharacter>(Owner->GetPawn()) : nullptr;
+	SelectedSlot = Guardian ? Guardian->GetGuardianHUDState().ActiveSlot : 0;
+	Refresh(true);
+}
+
+void STPFieldMenu::Close()
+{
+	Body->ClearChildren();
+	Actions.Reset();
+	ActionOrder.Reset();
 }
 
 void STPFieldMenu::SetNotice(const FString& Message)
@@ -95,7 +122,7 @@ void STPFieldMenu::SetNotice(const FString& Message)
 	Banner->SetVisibility(Messages.IsEmpty() ? EVisibility::Collapsed : EVisibility::HitTestInvisible);
 }
 
-void STPFieldMenu::Refresh()
+void STPFieldMenu::Refresh(bool bResetScroll)
 {
 	if (!Owner.IsValid()) return;
 	auto* Profile = Progression();
@@ -109,6 +136,16 @@ void STPFieldMenu::Refresh()
 	}
 	// The roster, leadership and session operation can change without a private profile revision.
 	FString Context;
+	if (Page == ETPFieldPage::Armory)
+	{
+		if (const auto* Guardian = Cast<ATPGuardianCharacter>(Owner->GetPawn()))
+		{
+			Context = Guardian->GetPathName();
+			for (const auto& Slot : Guardian->GetWeaponSlots())
+				Context += FString::Printf(TEXT("|%s/%d/%d/%d/%d/%g/%g"), *Slot.WeaponId.ToString(), Slot.Upgrade,
+					int32(Slot.Rarity), int32(Slot.Perk), int32(Slot.Attachment), Slot.DamageMultiplier, Slot.ReloadMultiplier);
+		}
+	}
 	if (Page == ETPFieldPage::Destinations || Page == ETPFieldPage::Fireteam)
 	{
 		Context = Sessions && Sessions->IsBusy() ? TEXT("busy") : TEXT("idle");
@@ -122,17 +159,18 @@ void STPFieldMenu::Refresh()
 			}
 		}
 	}
-	if (Revision != CurrentRevision || ContextKey != Context)
+	if (bResetScroll || Revision != CurrentRevision || ContextKey != Context)
 	{
 		ContextKey = MoveTemp(Context);
 		Revision = CurrentRevision;
-		Rebuild();
+		Rebuild(bResetScroll);
 	}
 }
 
 void STPFieldMenu::SelectPage(ETPFieldPage NewPage)
 {
 	Page = NewPage;
+	bWeaponDetails = false;
 	ItemId.Invalidate();
 	bConfirmDismantle = bConfirmLeave = false;
 	Rebuild(true);
@@ -162,9 +200,8 @@ void STPFieldMenu::Rebuild(bool bResetScroll)
 	Actions.Reset();
 	ActionOrder.Reset();
 	Body->ClearChildren();
-	for (int32 I = 0; I < UE_ARRAY_COUNT(Pages); ++I)
-		StaticCastSharedPtr<SButton>(Tabs[I])->SetBorderBackgroundColor(I == static_cast<int32>(Page) ?
-			FLinearColor(.11f, .32f, .28f) : Surface);
+	Register->SetText(FText::FromString(Page == ETPFieldPage::Armory ?
+		(bWeaponDetails ? TEXT("WEAPON DETAILS") : TEXT("EQUIPMENT REGISTER")) : TEXT("FIELD DIRECTOR")));
 	Heading->SetText(FText::FromString(Pages[static_cast<int32>(Page)]));
 	auto* Profile = Progression();
 	const bool bReady = Profile && Profile->GetProfile().Revision > 0;
@@ -174,9 +211,11 @@ void STPFieldMenu::Rebuild(bool bResetScroll)
 	{
 	case ETPFieldPage::Destinations: Destinations(); break;
 	case ETPFieldPage::Fireteam: Fireteam(); break;
+	case ETPFieldPage::Armory: Armory(); break;
 	case ETPFieldPage::Settings: Settings(); break;
 	default:
 		if (!bReady) Line(TEXT("Waiting for your profile to synchronize."));
+		else if (Page == ETPFieldPage::Abilities) Abilities();
 		else if (Page == ETPFieldPage::Character) Character();
 		else if (Page == ETPFieldPage::Inventory) Inventory();
 		else if (Page == ETPFieldPage::Exchange) Exchange();
@@ -202,7 +241,8 @@ bool STPFieldMenu::HandleKey(FKey Key)
 {
 	if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right)
 	{
-		if (bConfirmDismantle || bConfirmLeave) { bConfirmDismantle = bConfirmLeave = false; Rebuild(); }
+		if (bWeaponDetails) { bWeaponDetails = false; Rebuild(true); }
+		else if (bConfirmDismantle || bConfirmLeave) { bConfirmDismantle = bConfirmLeave = false; Rebuild(); }
 		else if (Page == ETPFieldPage::Inventory && ItemId.IsValid()) { ItemId.Invalidate(); Rebuild(true); }
 		else if (Owner.IsValid()) Owner->ToggleDirector();
 		return true;
@@ -258,19 +298,24 @@ bool STPFieldMenu::HandleKey(FKey Key)
 
 void STPFieldMenu::Section(const FString& Title)
 {
-	Body->AddSlot().AutoHeight().Padding(0, 12, 0, 4)[ Label(Title, 15, Signal, true) ];
+	Body->AddSlot().AutoHeight().Padding(0, 12, 0, 4)[ Caption(Title) ];
 }
 void STPFieldMenu::Line(const FString& Value)
 {
-	if (!Value.IsEmpty()) Body->AddSlot().AutoHeight().Padding(1, 2)[ Label(Value, 14, Muted) ];
+	if (!Value.IsEmpty()) Body->AddSlot().AutoHeight().Padding(1, 2)[ Label(Value, 14, Charcoal) ];
 }
 void STPFieldMenu::Action(const FString& Key, const FString& Caption, TFunction<void()> Run, bool bEnabled, bool bSelected)
 {
-	auto Widget = Button(Caption, MoveTemp(Run), bSelected);
+	auto Widget = Control(Key, Caption, MoveTemp(Run), bSelected);
 	Widget->SetEnabled(bEnabled);
 	Body->AddSlot().AutoHeight().Padding(0, 1)[ Widget ];
+}
+TSharedRef<SWidget> STPFieldMenu::Control(const FString& Key, const FString& Caption, TFunction<void()> Run, bool bSelected)
+{
+	auto Widget = Button(Caption, MoveTemp(Run), bSelected);
 	Actions.Add(Key, Widget);
 	ActionOrder.Add(Key);
+	return Widget;
 }
 void STPFieldMenu::Request(ETPProfileAction Kind, FName Id, FGuid Instance)
 {

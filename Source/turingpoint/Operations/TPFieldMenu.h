@@ -9,7 +9,7 @@ class SScrollBox;
 class SVerticalBox;
 class STextBlock;
 
-enum class ETPFieldPage : uint8 { Destinations, Fireteam, Character, Inventory, Exchange, Journal, Settings, Count };
+enum class ETPFieldPage : uint8 { Character, Armory, Abilities, Destinations, Fireteam, Inventory, Exchange, Journal, Settings, Count };
 
 class STPFieldMenu : public SCompoundWidget
 {
@@ -19,8 +19,9 @@ public:
 	SLATE_END_ARGS()
 	void Construct(const FArguments& Args);
 	void Open();
+	void Close();
 	void SelectPage(ETPFieldPage NewPage);
-	void Refresh();
+	void Refresh(bool bResetScroll = false);
 	void SetNotice(const FString& Message);
 	bool HandleKey(FKey Key);
 
@@ -28,11 +29,13 @@ private:
 	TWeakObjectPtr<ATPExpeditionController> Owner;
 	TSharedPtr<SVerticalBox> Body;
 	TSharedPtr<SScrollBox> Scroll;
-	TSharedPtr<STextBlock> Heading, Banner, Summary;
+	TSharedPtr<STextBlock> Heading, Banner, Summary, Register;
 	TArray<TSharedPtr<SWidget>> Tabs;
 	TMap<FString, TSharedPtr<SWidget>> Actions;
 	TArray<FString> ActionOrder;
-	ETPFieldPage Page = ETPFieldPage::Destinations;
+	ETPFieldPage Page = ETPFieldPage::Armory;
+	int32 SelectedSlot = 0;
+	bool bWeaponDetails = false;
 	FGuid ItemId;
 	bool bVault = false;
 	bool bConfirmDismantle = false;
@@ -53,6 +56,9 @@ private:
 	void Action(const FString& Key, const FString& Caption, TFunction<void()> Run, bool bEnabled = true, bool bSelected = false);
 	void Request(ETPProfileAction Kind, FName Id = NAME_None, FGuid Instance = {});
 	void Character();
+	void Abilities();
+	void Armory();
+	TSharedRef<SWidget> Control(const FString& Key, const FString& Caption, TFunction<void()> Run, bool bSelected = false);
 	void Inventory();
 	void Exchange();
 	void Journal();

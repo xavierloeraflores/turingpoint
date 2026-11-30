@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Styling/CoreStyle.h"
+#include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/Text/STextBlock.h"
 
@@ -13,6 +14,29 @@ namespace TPFieldStyle
 	inline const FLinearColor Signal(.32f, .94f, .78f);
 	inline const FLinearColor Amber(1.f, .72f, .32f);
 	inline const FLinearColor Alert(1.f, .35f, .30f);
+
+	inline const FLinearColor Charcoal(FColor(36, 37, 33));
+	inline const FLinearColor Stock(FColor(238, 235, 222));
+	inline const FLinearColor Tile(FColor(213, 210, 197));
+	inline const FLinearColor Orange(FColor(255, 91, 37));
+	inline const FLinearColor Hairline(FColor(157, 157, 144));
+
+	inline TSharedRef<SBorder> Fill(FLinearColor Color, TSharedRef<SWidget> Content, FMargin Padding = FMargin(0))
+	{
+		return SNew(SBorder).BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
+			.BorderBackgroundColor(Color).Padding(Padding)[ Content ];
+	}
+
+	inline TSharedRef<STextBlock> Caption(const FString& Value, FLinearColor Color = Charcoal)
+	{
+		return SNew(STextBlock).Text(FText::FromString(Value.ToUpper()))
+			.Font(FCoreStyle::GetDefaultFontStyle("Mono", 10)).ColorAndOpacity(Color);
+	}
+
+	inline TSharedRef<SWidget> Rule(FLinearColor Color = Hairline)
+	{
+		return SNew(SBox).HeightOverride(1)[ Fill(Color, SNullWidget::NullWidget) ];
+	}
 
 	inline FString Name(FName Id)
 	{

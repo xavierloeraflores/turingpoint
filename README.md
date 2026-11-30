@@ -1,6 +1,6 @@
 # Turing Point
 
-A first-person, multiplayer action RPG set in the infrastructure left behind after the collapse of 2050. The playable build starts at Transit Exchange. Open the director with **Tab** or the controller **Menu** button, select **Last Dispatch**, and launch the story. Approach the marked street relay and interact to start the mission.
+A first-person, multiplayer action RPG set in the infrastructure left behind after the collapse of 2050. The playable build starts at Transit Exchange. Open the director with **Tab** or the controller **Menu** button, inspect your Guardian and equipped weapons in **Armory**, then select **Destinations ? Last Dispatch** to launch the story. Approach the marked street relay and interact to start the mission.
 
 ## Run the game
 

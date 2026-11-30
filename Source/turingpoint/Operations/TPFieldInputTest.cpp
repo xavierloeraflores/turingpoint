@@ -32,6 +32,14 @@ namespace
 			if (HasVisibleLabel(Children->GetChildAt(Index), Text)) return true;
 		return false;
 	}
+	void Press(const ATPExpeditionController* Controller, FKey Key)
+	{
+		const auto User = Controller->GetLocalPlayer()->GetSlateUser();
+		const FKeyEvent Event(Key, FModifierKeysState(), User->GetUserIndex(), false, 0, 0);
+		FSlateApplication::Get().ProcessKeyDownEvent(Event);
+		FSlateApplication::Get().ProcessKeyUpEvent(Event);
+	}
+
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTPFieldInputTest, "TuringPoint.Expedition.FieldDirector",
@@ -66,25 +74,44 @@ bool FTPFieldInputTest::RunTest(const FString& Parameters)
 	{
 		Controller->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, EKeys::Gamepad_Special_Right, IE_Released, FPlatformTime::Cycles64()));
 		TestTrue(TEXT("Controller Menu button opens director"), Field->IsMenuOpen());
-		TestTrue(TEXT("Destination selector is visible"), HasVisibleLabel(Field->TakeWidget(), TEXT("Host a shared Transit Exchange")));
+		TestTrue(TEXT("Armory shows equipped slots"), HasVisibleLabel(Field->TakeWidget(), TEXT("EQUIPPED SLOTS")));
 		if (bCapture) FScreenshotRequest::RequestScreenshot(TEXT("ExpeditionDirector"), true, false);
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.3f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Controller, Field, bCapture]
+	{
+		if (!TestTrue(TEXT("Local player owns Slate focus"), Controller->GetLocalPlayer()->GetSlateUser().IsValid())) return true;
+		Press(Controller, EKeys::Gamepad_DPad_Down);
+		Press(Controller, EKeys::Gamepad_DPad_Down);
+		Press(Controller, EKeys::Gamepad_DPad_Down);
+		Press(Controller, EKeys::Gamepad_FaceButton_Bottom);
+		TestTrue(TEXT("Inspection opens weapon details"), HasVisibleLabel(Field->TakeWidget(), TEXT("WEAPON DETAILS")));
+		if (bCapture) FScreenshotRequest::RequestScreenshot(TEXT("ExpeditionWeaponDetails"), true, false);
 		return true;
 	}));
 	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.3f));
 	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Controller, Field]
 	{
-		const auto User = Controller->GetLocalPlayer()->GetSlateUser();
-		if (!TestTrue(TEXT("Local player owns Slate focus"), User.IsValid())) return true;
-		auto Press = [&](FKey Key)
-		{
-			const FKeyEvent Event(Key, FModifierKeysState(), User->GetUserIndex(), false, 0, 0);
-			FSlateApplication::Get().ProcessKeyDownEvent(Event);
-			FSlateApplication::Get().ProcessKeyUpEvent(Event);
-		};
-		Press(EKeys::Gamepad_RightShoulder);
-		TestTrue(TEXT("Bumper selects the fireteam roster"), HasVisibleLabel(Field->TakeWidget(), TEXT("Your fireteam")));
-		Press(EKeys::Gamepad_FaceButton_Right);
+		Press(Controller, EKeys::Gamepad_FaceButton_Right);
+		TestTrue(TEXT("Back returns to equipped slots"), HasVisibleLabel(Field->TakeWidget(), TEXT("EQUIPPED SLOTS")));
+		Press(Controller, EKeys::Gamepad_RightShoulder);
+		Press(Controller, EKeys::Gamepad_RightShoulder);
+		TestTrue(TEXT("Destination selector is visible"), HasVisibleLabel(Field->TakeWidget(), TEXT("Host a shared Transit Exchange")));
+		Press(Controller, EKeys::Gamepad_RightShoulder);
+		TestTrue(TEXT("Bumper selects the fireteam roster"), HasVisibleLabel(Field->TakeWidget(), TEXT("YOUR FIRETEAM")));
+		Press(Controller, EKeys::Gamepad_FaceButton_Right);
 		TestFalse(TEXT("Back button restores gameplay input"), Field->IsMenuOpen());
+		Controller->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, EKeys::Tab, IE_Pressed, FPlatformTime::Cycles64()));
+		return true;
+	}));
+	ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.3f));
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Controller, Field]
+	{
+		Controller->InputKey(FInputKeyEventArgs(nullptr, INPUTDEVICEID_NONE, EKeys::Tab, IE_Released, FPlatformTime::Cycles64()));
+		TestTrue(TEXT("Tab reopens the armory"), HasVisibleLabel(Field->TakeWidget(), TEXT("EQUIPPED SLOTS")));
+		Press(Controller, EKeys::Tab);
+		TestFalse(TEXT("Tab closes the armory"), Field->IsMenuOpen());
 		return true;
 	}));
 	// Run from a solo client with a dedicated test hub advertising on its own LAN beacon port.
