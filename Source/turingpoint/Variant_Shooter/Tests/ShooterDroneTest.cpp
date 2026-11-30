@@ -7,6 +7,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/DefaultPawn.h"
 #include "GameFramework/GameModeBase.h"
 #include "GameFramework/WorldSettings.h"
 #include "GameFramework/PlayerController.h"
@@ -130,6 +131,59 @@ bool FShooterDroneFlightTest::RunTest(const FString& Parameters)
 	UGameplayStatics::GetAllActorsOfClass(World, Flash, Explosions);
 	TestEqual(TEXT("Impact produces exactly one explosion"), Explosions.Num(), 1);
 	TestTrue(TEXT("Crash blast damages a nearby character"), Shooter->IsDead());
+	return !HasAnyErrors();
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FShooterDroneSizesTest, "TuringPoint.Shooter.Drone.SizeBalance",
+	EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
+
+bool FShooterDroneSizesTest::RunTest(const FString& Parameters)
+{
+	FTestWorldWrapper Sim;
+	if (!Sim.CreateTestWorld(EWorldType::Game)) return false;
+	UWorld* World = Sim.GetTestWorld();
+	World->GetWorldSettings()->DefaultGameMode = AGameModeBase::StaticClass();
+	if (!Sim.BeginPlayInTestWorld()) return false;
+
+	auto* PC = World->SpawnActor<APlayerController>();
+	auto* Player = World->SpawnActor<ADefaultPawn>(FVector(2250, 0, 300), FRotator::ZeroRotator);
+	PC->Possess(Player);
+
+	UClass* const Classes[] = {ASmallShooterDrone::StaticClass(), AShooterDrone::StaticClass(), ALargeShooterDrone::StaticClass()};
+	const float HullHP[] = {60, 120, 300};
+	double Travel[3] = {}, Interval[3] = {};
+	float ShotDamage[3] = {};
+	const auto* DamageProperty = FindFProperty<FFloatProperty>(AShooterProjectile::StaticClass(), TEXT("HitDamage"));
+	if (!TestNotNull(TEXT("Projectile hit damage"), DamageProperty)) return false;
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Classes); ++Index)
+	{
+		auto* Drone = World->SpawnActor<AShooterDrone>(Classes[Index], FVector(0, 0, 490), FRotator::ZeroRotator);
+		TArray<double> ShotTimes;
+		const auto Handle = World->AddOnActorSpawnedHandler(FOnActorSpawned::FDelegate::CreateLambda([&](AActor* Actor)
+		{
+			if (auto* Shot = Cast<AShooterProjectile>(Actor); Shot && Shot->GetInstigator() == Drone)
+			{
+				ShotTimes.Add(World->GetTimeSeconds());
+				ShotDamage[Index] = DamageProperty->GetPropertyValue_InContainer(Shot);
+			}
+		}));
+		for (int32 Frame = 1; Frame <= 480; ++Frame)
+		{
+			Sim.TickTestWorld(1.f / 60.f);
+			if (Frame == 180) Travel[Index] = Drone->GetActorLocation().X;
+		}
+		World->RemoveOnActorSpawnedHandler(Handle);
+		if (!TestTrue(TEXT("Each drone fires repeatedly during pursuit"), ShotTimes.Num() >= 2)) return false;
+		Interval[Index] = ShotTimes[1] - ShotTimes[0];
+
+		UGameplayStatics::ApplyDamage(Drone, HullHP[Index] - 1, nullptr, nullptr, nullptr);
+		TestEqual(TEXT("Hull survives up to its rated health"), UGameplayStatics::ApplyDamage(Drone, 1, nullptr, nullptr, nullptr), 1.f);
+		TestEqual(TEXT("Depleting the hull starts a crash"), UGameplayStatics::ApplyDamage(Drone, 1, nullptr, nullptr, nullptr), 0.f);
+		Drone->Destroy();
+	}
+	TestTrue(TEXT("Smaller drones cover more ground during pursuit"), Travel[0] > Travel[1] && Travel[1] > Travel[2] && Travel[2] > 0);
+	TestTrue(TEXT("Smaller drones fire more frequently"), Interval[0] < Interval[1] && Interval[1] < Interval[2]);
+	TestTrue(TEXT("Larger drones fire stronger rounds"), ShotDamage[0] < ShotDamage[1] && ShotDamage[1] < ShotDamage[2]);
 	return !HasAnyErrors();
 }
 

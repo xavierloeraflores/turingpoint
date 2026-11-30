@@ -47,7 +47,12 @@ void AShooterProjectile::BeginPlay()
 	// ignore the pawn that shot this projectile
 	CollisionComponent->IgnoreActorWhenMoving(GetInstigator(), true);
 
-	if (!bExplodeOnHit && (GetInstigator<AShooterNPC>() || GetInstigator<AShooterDrone>()))
+	const AShooterDrone* Drone = GetInstigator<AShooterDrone>();
+	if (Drone)
+	{
+		HitDamage *= Drone->GetShotDamageMultiplier();
+	}
+	if (!bExplodeOnHit && (GetInstigator<AShooterNPC>() || Drone))
 	{
 		CollisionComponent->SetSphereRadius(2.f);
 		TArray<UStaticMeshComponent*> BulletMeshes;

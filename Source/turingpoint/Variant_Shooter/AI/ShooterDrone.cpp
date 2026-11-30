@@ -79,6 +79,28 @@ AShooterDrone::AShooterDrone()
 	Blast->bAutoActivate = false;
 }
 
+ASmallShooterDrone::ASmallShooterDrone()
+{
+	GetRootComponent()->SetRelativeScale3D(FVector(.7f));
+	HullHealth = 60.0f;
+	RotorHealth = 15.0f;
+	FlightSpeedMultiplier = 1.5f;
+	ShotIntervalMultiplier = .55f;
+	ShotDamageMultiplier = .5f;
+	MassKg = 6.0f;
+}
+
+ALargeShooterDrone::ALargeShooterDrone()
+{
+	GetRootComponent()->SetRelativeScale3D(FVector(1.5f));
+	HullHealth = 300.0f;
+	RotorHealth = 60.0f;
+	FlightSpeedMultiplier = .65f;
+	ShotIntervalMultiplier = 1.6f;
+	ShotDamageMultiplier = 1.5f;
+	MassKg = 30.0f;
+}
+
 void AShooterDrone::BeginPlay()
 {
 	Super::BeginPlay();
@@ -95,9 +117,9 @@ void AShooterDrone::BeginPlay()
 	{
 		HP = RotorHealth;
 	}
-	NextShot = GetWorld()->GetTimeSeconds() + 2.0f;
+	NextShot = GetWorld()->GetTimeSeconds() + 2.0f * ShotIntervalMultiplier;
 	Chassis->SetSimulatePhysics(true);
-	Chassis->SetMassOverrideInKg(NAME_None, 12.0f);
+	Chassis->SetMassOverrideInKg(NAME_None, MassKg);
 	RefreshRotors();
 }
 
@@ -166,7 +188,7 @@ void AShooterDrone::UpdateTarget(float Time)
 	{
 		const FVector PlayerLocation = Target->GetActorLocation();
 		const FVector Away = (Here - PlayerLocation).GetSafeNormal2D(UE_SMALL_NUMBER, FVector::ForwardVector);
-		const float Strafe = FMath::Sin(Time * .65f) * (BrokenRotors ? 45.0f : 155.0f);
+		const float Strafe = FMath::Sin(Time * .65f * FlightSpeedMultiplier) * (BrokenRotors ? 45.0f : 155.0f);
 		FlightGoal = PlayerLocation + Away * 680.0f + FVector::CrossProduct(FVector::UpVector, Away) * Strafe;
 		FlightGoal.Z += BrokenRotors ? 85.0f : 190.0f;
 	}
@@ -218,8 +240,8 @@ void AShooterDrone::ApplyFlightForces()
 	const FVector Velocity = Chassis->GetPhysicsLinearVelocity();
 	const FVector Error = FlightGoal - Here;
 	const bool bDamaged = BrokenRotors != 0;
-	const float ClimbSpeed = bDamaged ? 80.0f : 230.0f;
-	const FVector PlanarVelocity = (FVector(Error.X, Error.Y, 0) * 1.25).GetClampedToMaxSize(bDamaged ? 145 : 360);
+	const float ClimbSpeed = (bDamaged ? 80.0f : 230.0f) * FlightSpeedMultiplier;
+	const FVector PlanarVelocity = (FVector(Error.X, Error.Y, 0) * 1.25).GetClampedToMaxSize(bDamaged ? 145 : 360) * FlightSpeedMultiplier;
 	FVector Lean = ((PlanarVelocity - FVector(Velocity.X, Velocity.Y, 0)) * (2.7 / Gravity)).GetClampedToMaxSize(bDamaged ? .20 : .48);
 	const int32 Failed = bDamaged ? FMath::CountTrailingZeros(static_cast<uint32>(BrokenRotors)) : INDEX_NONE;
 	if (bDamaged)
@@ -278,7 +300,7 @@ void AShooterDrone::FireIfAligned(float Time)
 		Shot->SetLifeSpan(3.0f);
 		Chassis->AddImpulseAtLocation(-Aim * (Chassis->GetMass() * 33.0f), Origin);
 	}
-	NextShot = Time + (BrokenRotors ? 2.2f : 1.45f);
+	NextShot = Time + (BrokenRotors ? 2.2f : 1.45f) * ShotIntervalMultiplier;
 }
 
 float AShooterDrone::TakeDamage(float Damage, const FDamageEvent& Event, AController* InstigatorController, AActor* Causer)

@@ -121,6 +121,16 @@ bool FTPSurvivalTest::RunTest(const FString& Parameters)
 			if (auto* Drone = Cast<AShooterDrone>(Victim))
 			{
 				++DroneKills;
+				const float ExpectedScales[] = {.7f, 1.0f, 1.5f};
+				const FVector ExpectedScale(ExpectedScales[Wave - 1]);
+				TestTrue(TEXT("First three waves introduce small, medium and large drones"),
+					Drone->GetActorScale3D().Equals(ExpectedScale, .01));
+				if (!TestTrue(TEXT("Client sees the same drone size"), Worlds.TickUntil([&]
+				{
+					const auto* ClientDrone = Worlds.FindReplicatedObjectOnClient(Drone);
+					return ClientDrone && ClientDrone->GetClass() == Drone->GetClass() &&
+						ClientDrone->GetActorScale3D().Equals(ExpectedScale, .01);
+				}, 40))) return false;
 				bool bCredited = false;
 				const FDelegateHandle Receipt = Drone->OnDefeated.AddLambda([&](APawn*, AController* Killer)
 					{ bCredited = Killer == PC; });

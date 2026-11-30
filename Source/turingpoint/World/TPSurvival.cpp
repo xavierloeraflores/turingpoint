@@ -49,7 +49,11 @@ void ATPActivityDirector::TickSurvival(float Now)
 			FActorSpawnParameters Params;
 			Params.Owner = this;
 			Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::DontSpawnIfColliding;
-			auto* Drone = GetWorld()->SpawnActor<AShooterDrone>(AShooterDrone::StaticClass(), Transform, Params);
+			// Start each wave with the next size and vary consecutive drone slots within the wave.
+			UClass* const DroneClasses[] = {ASmallShooterDrone::StaticClass(), AShooterDrone::StaticClass(), ALargeShooterDrone::StaticClass()};
+			const int32 DroneIndexInWave = WaveSlot / 4 - 1;
+			const int32 SizeIndex = (WavesSent - 1 + DroneIndexInWave) % UE_ARRAY_COUNT(DroneClasses);
+			auto* Drone = GetWorld()->SpawnActor<AShooterDrone>(DroneClasses[SizeIndex], Transform, Params);
 			if (!IsValid(Drone)) continue;
 			Drone->OnDefeated.AddUObject(this, &ThisClass::SurvivalEnemyDefeated);
 			SurvivalEnemies.Add(Drone);

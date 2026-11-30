@@ -16,6 +16,7 @@ class TURINGPOINT_API AShooterDrone : public APawn
 
 public:
 	AShooterDrone();
+	float GetShotDamageMultiplier() const { return ShotDamageMultiplier; }
 	DECLARE_MULTICAST_DELEGATE_TwoParams(FDefeated, APawn*, AController*);
 	FDefeated OnDefeated;
 	virtual void Tick(float DeltaSeconds) override;
@@ -27,6 +28,17 @@ protected:
 	virtual void NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp, bool bSelfMoved,
 		FVector HitLocation, FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
 
+	UPROPERTY(EditDefaultsOnly, Category="Drone|Combat", meta=(ClampMin="1"))
+	float HullHealth = 120.0f;
+
+	UPROPERTY(EditDefaultsOnly, Category="Drone|Combat", meta=(ClampMin="1"))
+	float RotorHealth = 25.0f;
+
+	float FlightSpeedMultiplier = 1.0f;
+	float ShotIntervalMultiplier = 1.0f;
+	float ShotDamageMultiplier = 1.0f;
+	float MassKg = 12.0f;
+
 private:
 	UPROPERTY(VisibleAnywhere, Category="Drone")
 	TObjectPtr<UStaticMeshComponent> Chassis;
@@ -36,12 +48,6 @@ private:
 
 	UPROPERTY(VisibleAnywhere, Category="Drone")
 	TObjectPtr<URadialForceComponent> Blast;
-
-	UPROPERTY(EditDefaultsOnly, Category="Drone|Combat", meta=(ClampMin="1"))
-	float HullHealth = 120.0f;
-
-	UPROPERTY(EditDefaultsOnly, Category="Drone|Combat", meta=(ClampMin="1"))
-	float RotorHealth = 25.0f;
 
 	UPROPERTY(EditDefaultsOnly, Category="Drone|Combat")
 	TSubclassOf<AShooterProjectile> ProjectileClass;
@@ -77,4 +83,20 @@ private:
 
 	UFUNCTION(NetMulticast, Reliable)
 	void ShowExplosion(FVector_NetQuantize Location);
+};
+
+UCLASS()
+class TURINGPOINT_API ASmallShooterDrone : public AShooterDrone
+{
+	GENERATED_BODY()
+public:
+	ASmallShooterDrone();
+};
+
+UCLASS()
+class TURINGPOINT_API ALargeShooterDrone : public AShooterDrone
+{
+	GENERATED_BODY()
+public:
+	ALargeShooterDrone();
 };
