@@ -8,6 +8,9 @@
 #include "EnhancedInputComponent.h"
 #include "InputActionValue.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/GameModeBase.h"
+#include "GameFramework/PlayerController.h"
+#include "Engine/World.h"
 #include "turingpoint.h"
 
 AturingpointCharacter::AturingpointCharacter()
@@ -42,6 +45,31 @@ AturingpointCharacter::AturingpointCharacter()
 	// Configure character movement
 	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
 	GetCharacterMovement()->AirControl = 0.5f;
+}
+
+float AturingpointCharacter::TakeDamage(float Amount, const FDamageEvent& Event, AController* InstigatorController, AActor* Causer)
+{
+	if (!HasAuthority() || ExplorationHealth <= 0.f || Amount <= 0.f)
+	{
+		return 0.f;
+	}
+	const float Applied = Super::TakeDamage(Amount, Event, InstigatorController, Causer);
+	ExplorationHealth -= Applied;
+	if (APlayerController* Player = Cast<APlayerController>(GetController()))
+	{
+		Player->ClientSetCameraFade(true, FColor(112, 14, 9), FVector2D(.3f, 0.f), .3f);
+		if (ExplorationHealth <= 0.f)
+		{
+			Tags.AddUnique(TEXT("Dead"));
+			if (AGameModeBase* Mode = GetWorld()->GetAuthGameMode())
+			{
+				Player->UnPossess();
+				Destroy();
+				Mode->RestartPlayer(Player);
+			}
+		}
+	}
+	return Applied;
 }
 
 void AturingpointCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)

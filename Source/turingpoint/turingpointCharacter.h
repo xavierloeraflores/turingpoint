@@ -51,6 +51,11 @@ protected:
 	
 public:
 	AturingpointCharacter();
+	virtual float TakeDamage(float Amount, const FDamageEvent& Event, AController* InstigatorController, AActor* Causer) override;
+
+private:
+	/** Health for the unarmed exploration and horror pawns. Shooter manages its own health. */
+	float ExplorationHealth = 100.f;
 
 protected:
 
