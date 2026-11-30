@@ -51,15 +51,15 @@ bool FTPWeatherGameTest::RunTest(const FString& Parameters)
 		if (C.WorldType == EWorldType::Game && C.World()->GetNetMode() == NM_Standalone) World = C.World();
 	if (!TestNotNull(TEXT("Standalone expedition"), World)) return false;
 	TActorIterator<ATPWeatherParticles> Fields(World);
-	TActorIterator<ATPWeather> Skies(World);
-	if (!TestTrue(TEXT("Local precipitation and replicated sky exist"), bool(Fields) && bool(Skies))) return false;
+	TActorIterator<ATPWeather> SkyActors(World);
+	if (!TestTrue(TEXT("Local precipitation and replicated sky exist"), bool(Fields) && bool(SkyActors))) return false;
 	auto* Field = Fields->FindComponentByClass<UInstancedStaticMeshComponent>();
-	auto* Sky = Skies->FindComponentByClass<UStaticMeshComponent>();
+	auto* Sky = SkyActors->FindComponentByClass<UStaticMeshComponent>();
 	if (!TestNotNull(TEXT("Sky material"), Sky->GetMaterial(0)) || !TestNotNull(TEXT("Particle material"), Field->GetMaterial(0))) return false;
 	auto* PC = World->GetFirstPlayerController();
 	const bool bCapture = FParse::Param(FCommandLine::Get(), TEXT("TPWeatherScreenshots"));
 	const FRotator OriginalView = PC->GetControlRotation();
-	const ETPWeather Original = Skies->Preset;
+	const ETPWeather Original = SkyActors->Preset;
 	if (bCapture) PC->SetControlRotation(FRotator(18, OriginalView.Yaw, 0));
 	for (int32 I = 0; I <= int32(ETPWeather::Snow); ++I)
 	{
@@ -71,7 +71,7 @@ bool FTPWeatherGameTest::RunTest(const FString& Parameters)
 			return true;
 		}));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(bCapture ? 2.f : .25f));
-		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, SkyActor = *Skies, Field, P, Name, bCapture]()
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, SkyActor = *SkyActors, Field, P, Name, bCapture]()
 		{
 			TestEqual(Name + TEXT(" console selection"), SkyActor->Preset, P);
 			TestEqual(Name + TEXT(" airborne effects"), Field->GetInstanceCount() > 0,
@@ -81,7 +81,7 @@ bool FTPWeatherGameTest::RunTest(const FString& Parameters)
 		}));
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.2f));
 	}
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([SkyActor = *Skies, Original, PC, OriginalView]()
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([SkyActor = *SkyActors, Original, PC, OriginalView]()
 	{
 		SkyActor->SetWeather(Original);
 		PC->SetControlRotation(OriginalView);

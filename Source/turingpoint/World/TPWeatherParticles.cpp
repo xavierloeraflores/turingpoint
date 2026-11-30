@@ -50,9 +50,9 @@ ATPWeatherParticles::ATPWeatherParticles()
 	Field->SetReceivesDecals(false);
 	Field->bAffectDistanceFieldLighting = false;
 	static ConstructorHelpers::FObjectFinder<UStaticMesh> Plane(TEXT("/Engine/BasicShapes/Plane"));
-	static ConstructorHelpers::FObjectFinder<UMaterialInterface> Surface(TEXT("/Game/Operations/Weather/M_WeatherParticle"));
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ParticleMaterial(TEXT("/Game/Operations/Weather/M_WeatherParticle"));
 	Field->SetStaticMesh(Plane.Object);
-	Field->SetMaterial(0, Surface.Object);
+	Field->SetMaterial(0, ParticleMaterial.Object);
 }
 
 void ATPWeatherParticles::BeginPlay()

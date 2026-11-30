@@ -115,7 +115,8 @@ void ATPWeather::BeginPlay()
 	SkyMaterial = Dome->CreateDynamicMaterialInstance(0);
 	for (TActorIterator<ADirectionalLight> It(GetWorld()); It; ++It)
 	{
-		Sun = It->GetComponent();
+		Sun = Cast<UDirectionalLightComponent>(It->GetLightComponent());
+		if (!Sun) continue;
 		Sun->SetMobility(EComponentMobility::Movable);
 		BaseSun = Sun->Intensity;
 		const FVector Direction = -Sun->GetForwardVector();
