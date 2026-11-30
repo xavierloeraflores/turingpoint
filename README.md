@@ -30,6 +30,23 @@ Every class starts with melee and grenade. Class abilities unlock at 100 active-
 
 For survival, open **Developer > Destination Picker**, select **Boreal Outpost** and launch. Up to three Guardians can hold the 200 m × 200 m Arctic station. Six buildings have two ground entrances and an exterior ramp to the roof. Cross the service lane on the bridge between signals and the power house, or move at ground level through freight gantries, cargo stacks and plowed snowbanks. Every fourth enemy is an XR-04 drone. Small drones close quickly and fire rapid, light shots. Medium drones have balanced speed, firepower and armor. Large drones move and fire slowly, hit harder and can absorb more hits to the hull and rotors. Destroy one rotor to limit its flight and a second to bring it down. Clear the Revenants and drones to start a six-second regroup. Waves continue until you leave.
 
+## Weather
+
+Open the director with **Tab** or **Menu**, then select **Developer → Weather** to change the sky during a solo or listen-host session. Everyone in the instance sees the host's selection. Each destination starts with its own forecast.
+
+| Preset | Default destinations | Effects |
+| --- | --- | --- |
+| Sunny | Transit Exchange, Continuity Vault raid | Blue sky, warm sun and thin high clouds |
+| Cloudy | Last Dispatch, Cold Archive | Rolling cloud banks and cool, diffuse daylight |
+| Windy | Cut the Feed, Switchyard Control | Fast cloud bands, windblown dust streaks and gusting wind |
+| Rain | Floodplain Survey | Slanted rain, low clouds, mist and a steady patter |
+| Storm | Grid Restart | Driving rain and distant lightning that lights the scene, followed by thunder |
+| Snow | Boreal Outpost | Drifting flakes, pale overcast sky, ice haze and a light wind |
+
+Append `?Weather=Storm` to an expedition map URL to override its initial forecast. The host console also accepts `SetWeather Snow` and the other preset names.
+
+The sky, particle material and audio assets are in `Content/Operations/Weather`. To regenerate them, run the editor's PythonScript commandlet with `Tools/Art/build_weather.py` and the PythonScriptPlugin and EditorScriptingUtilities plugins enabled.
+
 ## Network play
 
 Use the director to host a listen hub or find an advertised LAN destination with an open seat. Invite nearby players through the fireteam menu. The leader selects the destination and difficulty. When the whole instance travels together, the group reforms after reconnecting. A dedicated hub can send one fireteam to another running instance while other players stay in the hub.

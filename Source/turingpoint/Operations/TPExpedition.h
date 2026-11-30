@@ -96,6 +96,7 @@ class ATPExpeditionMode : public AGameModeBase
 	GENERATED_BODY()
 public:
 	ATPExpeditionMode();
+	UFUNCTION(Exec) void SetWeather(FString PresetName);
 	virtual void InitGameState() override;
 	virtual void BeginPlay() override;
 	virtual void PreLogin(const FString& Options, const FString& Address, const FUniqueNetIdRepl& Id, FString& Error) override;

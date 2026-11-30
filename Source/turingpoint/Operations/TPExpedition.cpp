@@ -3,6 +3,8 @@
 #include "Operations/TPSessions.h"
 #include "Progression/TPProgressionComponent.h"
 #include "World/TPActivityDirector.h"
+#include "World/TPWeather.h"
+#include "World/TPWeatherParticles.h"
 #include "Camera/CameraActor.h"
 #include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Engine/GameInstance.h"
@@ -85,6 +87,9 @@ void ATPExpeditionController::BeginPlay()
 	if (auto* Guardian = Cast<ATPGuardianCharacter>(GetPawn())) Guardian->SetBaseFOV(BaseFOV);
 	if (GetLocalPlayer() && GetLocalPlayer()->ViewportClient)
 	{
+		FActorSpawnParameters Spawn;
+		Spawn.Owner = this;
+		GetWorld()->SpawnActor<ATPWeatherParticles>(Spawn);
 		// Travel replaces the controller, but the viewport can still be in the old director's UI-only mode.
 		bShowMouseCursor = false;
 		UWidgetBlueprintLibrary::SetInputMode_GameOnly(this, true);
@@ -326,7 +331,26 @@ void ATPExpeditionMode::InitGameState()
 	Director->OnPlayerEvent.AddDynamic(this,&ThisClass::PlayerEvent);
 	Director->OnActivityReward.AddDynamic(this,&ThisClass::Reward);
 	Director->InitializeActivity(Activity,Difficulty);
+	if (auto* Weather = GetWorld()->SpawnActor<ATPWeather>())
+	{
+		Weather->SetWeather(ATPWeather::Forecast(Director->Destination,
+			UGameplayStatics::ParseOption(OptionsString, TEXT("Weather"))));
+	}
 	if (GameSession) GameSession->MaxPlayers = ATPActivityDirector::GetActivityCapacity(Activity);
+}
+void ATPExpeditionMode::SetWeather(FString PresetName)
+{
+	const int64 Value = StaticEnum<ETPWeather>()->GetValueByNameString(PresetName);
+	if (Value < 0 || Value > int64(ETPWeather::Snow))
+	{
+		UE_LOG(LogTemp, Warning, TEXT("SetWeather accepts Sunny, Cloudy, Windy, Rain, Storm or Snow."));
+		return;
+	}
+	for (TActorIterator<ATPWeather> It(GetWorld()); It; ++It)
+	{
+		It->SetWeather(static_cast<ETPWeather>(Value));
+		break;
+	}
 }
 void ATPExpeditionMode::BeginPlay()
 {

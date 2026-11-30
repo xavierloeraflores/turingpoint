@@ -7,6 +7,8 @@
 #include "Operations/TPSessions.h"
 #include "Progression/TPProgressionComponent.h"
 #include "World/TPActivityDirector.h"
+#include "World/TPWeather.h"
+#include "EngineUtils.h"
 #include "Engine/GameInstance.h"
 #include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
@@ -221,7 +223,24 @@ void STPFieldMenu::Rebuild(bool bResetScroll)
 			Action(TEXT("developer/back"), TEXT("Back to Developer"), [this] { SelectPage(ETPFieldPage::Developer); });
 		}
 		else
+		{
 			Action(TEXT("developer/destinations"), TEXT("Destination Picker"), [this] { bDestinationPicker = true; Refresh(true); });
+			TActorIterator<ATPWeather> Weather(Owner->GetWorld());
+			if (Weather && Owner->HasAuthority())
+			{
+				Section(TEXT("Weather"));
+				for (int32 I = 0; I <= int32(ETPWeather::Snow); ++I)
+				{
+					const ETPWeather Preset = static_cast<ETPWeather>(I);
+					const FString Name = StaticEnum<ETPWeather>()->GetNameStringByValue(I);
+					Action(TEXT("weather/") + Name, Name, [this, Sky = TWeakObjectPtr<ATPWeather>(*Weather), Preset]
+					{
+						if (Sky.IsValid()) Sky->SetWeather(Preset);
+						Rebuild();
+					}, true, Weather->Preset == Preset);
+				}
+			}
+		}
 		break;
 	case ETPFieldPage::Fireteam: Fireteam(); break;
 	case ETPFieldPage::Armory: Armory(); break;
