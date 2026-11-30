@@ -1,6 +1,6 @@
 # Turing Point
 
-A first-person, multiplayer action RPG set in the infrastructure left behind after the collapse of 2050. The playable build starts at Transit Exchange. Open the director with **Tab** or the controller **Menu** button, inspect your Guardian and equipped weapons in **Armory**, then select **Destinations ? Last Dispatch** to launch the story. Approach the marked street relay and interact to start the mission.
+A first-person, multiplayer action RPG set in the infrastructure left behind after the collapse of 2050. The playable build starts at Transit Exchange. Open the director with **Tab** or the controller **Menu** button, inspect your Guardian and equipped weapons in **Armory**, then select **Developer > Destination Picker > Last Dispatch** to launch the story. Approach the marked street relay and interact to start the mission.
 
 ## Run the game
 
@@ -28,7 +28,7 @@ $project = (Resolve-Path turingpoint.uproject).Path
 
 Every class starts with melee and grenade. Class abilities unlock at 100 active-class XP and ultimates at 250. The director provides character selection, inventory, storage, loadouts, contracts, crafting, fireteams, destinations and display settings. Visit the archivist at Transit Exchange to make narrative choices. Salvage caches and relay interactions advance contracts across destinations.
 
-For survival, open **Destinations**, select **Boreal Outpost** and launch. Up to three Guardians can hold the 200 m × 200 m Arctic station. Six buildings have two ground entrances and an exterior ramp to the roof. Cross the service lane on the bridge between signals and the power house, or move at ground level through freight gantries, cargo stacks and plowed snowbanks. Every fourth enemy is an XR-04 drone. Small drones close quickly and fire rapid, light shots. Medium drones have balanced speed, firepower and armor. Large drones move and fire slowly, hit harder and can absorb more hits to the hull and rotors. Destroy one rotor to limit its flight and a second to bring it down. Clear the Revenants and drones to start a six-second regroup. Waves continue until you leave.
+For survival, open **Developer > Destination Picker**, select **Boreal Outpost** and launch. Up to three Guardians can hold the 200 m × 200 m Arctic station. Six buildings have two ground entrances and an exterior ramp to the roof. Cross the service lane on the bridge between signals and the power house, or move at ground level through freight gantries, cargo stacks and plowed snowbanks. Every fourth enemy is an XR-04 drone. Small drones close quickly and fire rapid, light shots. Medium drones have balanced speed, firepower and armor. Large drones move and fire slowly, hit harder and can absorb more hits to the hull and rotors. Destroy one rotor to limit its flight and a second to bring it down. Clear the Revenants and drones to start a six-second regroup. Waves continue until you leave.
 
 ## Network play
 

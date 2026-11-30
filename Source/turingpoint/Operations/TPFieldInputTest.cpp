@@ -250,7 +250,13 @@ bool FTPFieldInputTest::RunTest(const FString& Parameters)
 		TestTrue(TEXT("Back returns to equipped slots"), HasVisibleLabel(Field->TakeWidget(), TEXT("EQUIPPED SLOTS")));
 		Press(Controller, EKeys::Gamepad_RightShoulder);
 		Press(Controller, EKeys::Gamepad_RightShoulder);
+		TestTrue(TEXT("Developer lists the destination picker"), HasVisibleLabel(Field->TakeWidget(), TEXT("Destination Picker")));
+		TestFalse(TEXT("Travel controls are nested"), HasVisibleLabel(Field->TakeWidget(), TEXT("Host a shared Transit Exchange")));
+		Press(Controller, EKeys::Gamepad_FaceButton_Bottom);
 		TestTrue(TEXT("Destination selector is visible"), HasVisibleLabel(Field->TakeWidget(), TEXT("Host a shared Transit Exchange")));
+		Press(Controller, EKeys::Gamepad_FaceButton_Right);
+		TestFalse(TEXT("Back leaves the picker"), HasVisibleLabel(Field->TakeWidget(), TEXT("Host a shared Transit Exchange")));
+		TestTrue(TEXT("Back restores the developer tools"), HasVisibleLabel(Field->TakeWidget(), TEXT("Destination Picker")));
 		Press(Controller, EKeys::Gamepad_RightShoulder);
 		TestTrue(TEXT("Bumper selects the fireteam roster"), HasVisibleLabel(Field->TakeWidget(), TEXT("YOUR FIRETEAM")));
 		Press(Controller, EKeys::Gamepad_FaceButton_Right);

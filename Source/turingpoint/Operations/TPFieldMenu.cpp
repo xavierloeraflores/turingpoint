@@ -23,7 +23,7 @@ using namespace TPFieldStyle;
 
 namespace
 {
-	const TCHAR* Pages[] = {TEXT("Character"), TEXT("Armory"), TEXT("Abilities"), TEXT("Destinations"), TEXT("Fireteam"),
+	const TCHAR* Pages[] = {TEXT("Character"), TEXT("Armory"), TEXT("Abilities"), TEXT("Developer"), TEXT("Fireteam"),
 		TEXT("Inventory"), TEXT("Exchange"), TEXT("Journal"), TEXT("Settings")};
 	static_assert(UE_ARRAY_COUNT(Pages) == static_cast<int32>(ETPFieldPage::Count));
 
@@ -102,6 +102,7 @@ void STPFieldMenu::Open()
 	bConfirmDismantle = bConfirmLeave = false;
 	Page = ETPFieldPage::Armory;
 	bWeaponDetails = false;
+	bDestinationPicker = false;
 	const auto* Guardian = Owner.IsValid() ? Cast<ATPGuardianCharacter>(Owner->GetPawn()) : nullptr;
 	SelectedSlot = Guardian ? Guardian->GetGuardianHUDState().ActiveSlot : 0;
 	Refresh(true);
@@ -148,7 +149,7 @@ void STPFieldMenu::Refresh(bool bResetScroll)
 					int32(Slot.Rarity), int32(Slot.Perk), int32(Slot.Attachment), Slot.DamageMultiplier, Slot.ReloadMultiplier);
 		}
 	}
-	if (Page == ETPFieldPage::Destinations || Page == ETPFieldPage::Fireteam)
+	if (bDestinationPicker || Page == ETPFieldPage::Fireteam)
 	{
 		Context = Sessions && Sessions->IsBusy() ? TEXT("busy") : TEXT("idle");
 		if (const auto* Game = Owner->GetWorld()->GetGameState())
@@ -173,6 +174,7 @@ void STPFieldMenu::SelectPage(ETPFieldPage NewPage)
 {
 	Page = NewPage;
 	bWeaponDetails = false;
+	bDestinationPicker = false;
 	ItemId.Invalidate();
 	bConfirmDismantle = bConfirmLeave = false;
 	Rebuild(true);
@@ -205,14 +207,22 @@ void STPFieldMenu::Rebuild(bool bResetScroll)
 	ManageItems->SetVisibility(Page == ETPFieldPage::Armory && !bWeaponDetails ? EVisibility::Visible : EVisibility::Collapsed);
 	Register->SetText(FText::FromString(Page == ETPFieldPage::Armory ?
 		(bWeaponDetails ? TEXT("WEAPON DETAILS") : TEXT("EQUIPMENT REGISTER")) : TEXT("FIELD DIRECTOR")));
-	Heading->SetText(FText::FromString(Pages[static_cast<int32>(Page)]));
+	Heading->SetText(FText::FromString(bDestinationPicker ? TEXT("Destination Picker") : Pages[static_cast<int32>(Page)]));
 	auto* Profile = Progression();
 	const bool bReady = Profile && Profile->GetProfile().Revision > 0;
 	Summary->SetText(FText::FromString(bReady ? FString::Printf(TEXT("%s   /   Lv %d   /   Power %d"),
 		*Name(Profile->GetClassId()), Profile->GetLevel(), Profile->GetPower()) : TEXT("Connecting profile")));
 	switch (Page)
 	{
-	case ETPFieldPage::Destinations: Destinations(); break;
+	case ETPFieldPage::Developer:
+		if (bDestinationPicker)
+		{
+			Destinations();
+			Action(TEXT("developer/back"), TEXT("Back to Developer"), [this] { SelectPage(ETPFieldPage::Developer); });
+		}
+		else
+			Action(TEXT("developer/destinations"), TEXT("Destination Picker"), [this] { bDestinationPicker = true; Refresh(true); });
+		break;
 	case ETPFieldPage::Fireteam: Fireteam(); break;
 	case ETPFieldPage::Armory: Armory(); break;
 	case ETPFieldPage::Settings: Settings(); break;
@@ -244,7 +254,8 @@ bool STPFieldMenu::HandleKey(FKey Key)
 {
 	if (Key == EKeys::Escape || Key == EKeys::Gamepad_FaceButton_Right)
 	{
-		if (bWeaponDetails) { bWeaponDetails = false; Rebuild(true); }
+		if (bDestinationPicker) SelectPage(ETPFieldPage::Developer);
+		else if (bWeaponDetails) { bWeaponDetails = false; Rebuild(true); }
 		else if (bConfirmDismantle || bConfirmLeave) { bConfirmDismantle = bConfirmLeave = false; Rebuild(); }
 		else if (Page == ETPFieldPage::Inventory && ItemId.IsValid()) { ItemId.Invalidate(); Rebuild(true); }
 		else if (Owner.IsValid()) Owner->ToggleDirector();
