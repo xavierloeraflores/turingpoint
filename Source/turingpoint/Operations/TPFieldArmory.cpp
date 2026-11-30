@@ -12,7 +12,7 @@
 #include "Widgets/Layout/SScaleBox.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Images/SImage.h"
-#include "Brushes/SlateImageBrush.h"
+#include "Brushes/SlateDynamicImageBrush.h"
 #include "Misc/Paths.h"
 
 using namespace TPFieldStyle;
@@ -42,6 +42,7 @@ namespace
 			Viewport->SetSkyIntensity(1.5f);
 			Viewport->SetShowFlag(TEXT("EyeAdaptation"), false);
 			Viewport->SetShowFlag(TEXT("Tonemapper"), false);
+			Viewport->SetShowFlag(TEXT("MotionBlur"), false);
 			auto* Actor = Viewport->Spawn(AActor::StaticClass());
 			if (Actor && bPortrait)
 			{
@@ -102,16 +103,16 @@ namespace
 
 	const FSlateBrush* Silhouette(const UStaticMesh* Model)
 	{
-		static const TMap<FName, FSlateImageBrush> Icons = [] {
-			TMap<FName, FSlateImageBrush> Result;
+		static const TMap<FName, TSharedPtr<FSlateDynamicImageBrush>> Icons = [] {
+			TMap<FName, TSharedPtr<FSlateDynamicImageBrush>> Result;
 			for (const TCHAR* Mesh : { TEXT("SM_Rifle"), TEXT("SM_GrenadeLauncher"), TEXT("SM_ArcLance"), TEXT("SM_Pistol") })
 			{
 				const FString File = FPaths::ProjectContentDir() / TEXT("Slate/Armory") / (FString(Mesh) + TEXT(".png"));
-				Result.Add(FName(Mesh), FSlateImageBrush(File, FVector2D(88, 37)));
+				Result.Add(FName(Mesh), MakeShared<FSlateDynamicImageBrush>(FName(*File), FVector2D(88, 37)));
 			}
 			return Result;
 		}();
-		return Model ? Icons.Find(Model->GetFName()) : nullptr;
+		return Model ? Icons.FindRef(Model->GetFName()).Get() : nullptr;
 	}
 
 	TSharedRef<SWidget> ScaleMarks()
