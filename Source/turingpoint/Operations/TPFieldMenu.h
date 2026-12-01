@@ -9,7 +9,9 @@ class SScrollBox;
 class SVerticalBox;
 class STextBlock;
 
-enum class ETPFieldPage : uint8 { Character, Armory, Abilities, Developer, Fireteam, Inventory, Exchange, Journal, Settings, Count };
+enum class ETPFieldPage : uint8 { Armory, Developer, Fireteam, Exchange, Journal, Settings, Count };
+
+enum class ETPArmorySection : uint8 { Equipment, Character, Inventory, Abilities, Count };
 
 class STPFieldMenu : public SCompoundWidget
 {
@@ -35,6 +37,8 @@ private:
 	TMap<FString, TSharedPtr<SWidget>> Actions;
 	TArray<FString> ActionOrder;
 	ETPFieldPage Page = ETPFieldPage::Armory;
+	ETPArmorySection ArmorySection = ETPArmorySection::Equipment;
+	void SelectArmorySection(ETPArmorySection Section);
 	int32 SelectedSlot = 0;
 	bool bDestinationPicker = false;
 	bool bWeaponDetails = false;
