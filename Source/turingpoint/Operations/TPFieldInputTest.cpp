@@ -248,7 +248,31 @@ bool FTPFieldInputTest::RunTest(const FString& Parameters)
 	{
 		Press(Controller, EKeys::Gamepad_FaceButton_Right);
 		TestTrue(TEXT("Back returns to equipped slots"), HasVisibleLabel(Field->TakeWidget(), TEXT("EQUIPPED SLOTS")));
-		Press(Controller, EKeys::Gamepad_RightShoulder);
+		return true;
+	}));
+	struct FSectionStep { FKey Key; const TCHAR* Section; const TCHAR* VisibleLabel; };
+	for (const FSectionStep Step : {
+		FSectionStep{EKeys::Right, TEXT("Character"), TEXT("EQUIPMENT LOADOUTS")},
+		FSectionStep{EKeys::Gamepad_DPad_Right, TEXT("Inventory"), TEXT("Open vault")},
+		FSectionStep{EKeys::Gamepad_DPad_Right, TEXT("Abilities"), TEXT("CLASS CONFIGURATION")}})
+	{
+		ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Controller, Field, Step, bCapture]
+		{
+			Press(Controller, Step.Key);
+			TestTrue(FString::Printf(TEXT("Armory opens %s"), Step.Section), HasVisibleLabel(Field->TakeWidget(), Step.VisibleLabel));
+			if (bCapture) FScreenshotRequest::RequestScreenshot(Step.Section, true, false);
+			return true;
+		}));
+		if (bCapture) ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(.3f));
+	}
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Controller, Field]
+	{
+		Press(Controller, EKeys::Gamepad_DPad_Left);
+		TestTrue(TEXT("D-pad left returns to Inventory"), HasVisibleLabel(Field->TakeWidget(), TEXT("Open vault")));
+		Press(Controller, EKeys::Left);
+		TestTrue(TEXT("Left returns to Character"), HasVisibleLabel(Field->TakeWidget(), TEXT("EQUIPMENT LOADOUTS")));
+		Press(Controller, EKeys::Escape);
+		TestTrue(TEXT("Back returns to Armory equipment"), HasVisibleLabel(Field->TakeWidget(), TEXT("EQUIPPED SLOTS")));
 		Press(Controller, EKeys::Gamepad_RightShoulder);
 		TestTrue(TEXT("Developer lists the destination picker"), HasVisibleLabel(Field->TakeWidget(), TEXT("Destination Picker")));
 		TestFalse(TEXT("Travel controls are nested"), HasVisibleLabel(Field->TakeWidget(), TEXT("Host a shared Transit Exchange")));

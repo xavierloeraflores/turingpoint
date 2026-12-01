@@ -25,9 +25,11 @@ using namespace TPFieldStyle;
 
 namespace
 {
-	const TCHAR* Pages[] = {TEXT("Character"), TEXT("Armory"), TEXT("Abilities"), TEXT("Developer"), TEXT("Fireteam"),
-		TEXT("Inventory"), TEXT("Exchange"), TEXT("Journal"), TEXT("Settings")};
+	const TCHAR* Pages[] = {TEXT("Armory"), TEXT("Developer"), TEXT("Fireteam"), TEXT("Exchange"), TEXT("Journal"), TEXT("Settings")};
 	static_assert(UE_ARRAY_COUNT(Pages) == static_cast<int32>(ETPFieldPage::Count));
+
+	const TCHAR* ArmorySections[] = {TEXT("Equipment"), TEXT("Character"), TEXT("Inventory"), TEXT("Abilities")};
+	static_assert(UE_ARRAY_COUNT(ArmorySections) == static_cast<int32>(ETPArmorySection::Count));
 
 	const FButtonStyle& FlatButton()
 	{
@@ -70,7 +72,22 @@ void STPFieldMenu::Construct(const FArguments& Args)
 		Nav->AddSlot()[ TabButton ];
 		Tabs.Add(TabButton);
 	}
-	ManageItems = Button(TEXT("Manage items"), [this] { SelectPage(ETPFieldPage::Inventory); });
+	auto ArmoryNav = SNew(SWrapBox).UseAllottedSize(true).InnerSlotPadding(FVector2D(4, 3))
+		.Visibility_Lambda([this] { return Page == ETPFieldPage::Armory ? EVisibility::Visible : EVisibility::Collapsed; });
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(ArmorySections); ++Index)
+	{
+		const auto Section = static_cast<ETPArmorySection>(Index);
+		auto SectionButton = SNew(SButton).ButtonStyle(&FlatButton()).PressMethod(EButtonPressMethod::ButtonPress)
+			.ContentPadding(FMargin(15, 6))
+			.ButtonColorAndOpacity_Lambda([this, Section] { return Section == ArmorySection ? Charcoal : Tile; })
+			.OnClicked_Lambda([this, Section] { SelectArmorySection(Section); return FReply::Handled(); })
+			[ SNew(STextBlock).Text(FText::FromString(ArmorySections[Index])).Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
+				.ColorAndOpacity_Lambda([this, Section] { return FSlateColor(Section == ArmorySection ? Stock : Charcoal); }) ];
+		ArmoryNav->AddSlot()[ SectionButton ];
+		Tabs.Add(SectionButton);
+	}
+	ArmoryNav->AddSlot().VAlign(VAlign_Center).Padding(8, 0)[ Caption(TEXT("Left / Right")) ];
+	ManageItems = Button(TEXT("Manage items"), [this] { SelectArmorySection(ETPArmorySection::Inventory); });
 	auto Close = Button(TEXT("[ TAB ]   Close"), [this] { if (Owner.IsValid()) Owner->ToggleDirector(); });
 	Tabs.Add(Close);
 	ChildSlot[ Fill(Stock, SNew(SVerticalBox)
@@ -82,6 +99,7 @@ void STPFieldMenu::Construct(const FArguments& Args)
 		+ SVerticalBox::Slot().AutoHeight().Padding(44, 14, 44, 0)[ Register.ToSharedRef() ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(44, 1, 44, 9)[ Heading.ToSharedRef() ]
 		+ SVerticalBox::Slot().AutoHeight().Padding(44, 0)[ Rule(Charcoal) ]
+		+ SVerticalBox::Slot().AutoHeight().Padding(44, 0)[ ArmoryNav ]
 		+ SVerticalBox::Slot().FillHeight(1).Padding(44, 12)[ SAssignNew(Scroll, SScrollBox)
 			.ScrollWhenFocusChanges(EScrollWhenFocusChanges::InstantScroll)
 			+ SScrollBox::Slot()[ SAssignNew(Body, SVerticalBox) ] ]
@@ -103,6 +121,7 @@ void STPFieldMenu::Open()
 {
 	bConfirmDismantle = bConfirmLeave = false;
 	Page = ETPFieldPage::Armory;
+	ArmorySection = ETPArmorySection::Equipment;
 	bWeaponDetails = false;
 	bDestinationPicker = false;
 	const auto* Guardian = Owner.IsValid() ? Cast<ATPGuardianCharacter>(Owner->GetPawn()) : nullptr;
@@ -141,7 +160,7 @@ void STPFieldMenu::Refresh(bool bResetScroll)
 	}
 	// The roster, leadership and session operation can change without a private profile revision.
 	FString Context;
-	if (Page == ETPFieldPage::Armory)
+	if (Page == ETPFieldPage::Armory && ArmorySection == ETPArmorySection::Equipment)
 	{
 		if (const auto* Guardian = Cast<ATPGuardianCharacter>(Owner->GetPawn()))
 		{
@@ -175,6 +194,12 @@ void STPFieldMenu::Refresh(bool bResetScroll)
 void STPFieldMenu::SelectPage(ETPFieldPage NewPage)
 {
 	Page = NewPage;
+	SelectArmorySection(ETPArmorySection::Equipment);
+}
+
+void STPFieldMenu::SelectArmorySection(ETPArmorySection Section)
+{
+	ArmorySection = Section;
 	bWeaponDetails = false;
 	bDestinationPicker = false;
 	ItemId.Invalidate();
@@ -206,10 +231,11 @@ void STPFieldMenu::Rebuild(bool bResetScroll)
 	Actions.Reset();
 	ActionOrder.Reset();
 	Body->ClearChildren();
-	ManageItems->SetVisibility(Page == ETPFieldPage::Armory && !bWeaponDetails ? EVisibility::Visible : EVisibility::Collapsed);
+	ManageItems->SetVisibility(Page == ETPFieldPage::Armory && ArmorySection == ETPArmorySection::Equipment && !bWeaponDetails ? EVisibility::Visible : EVisibility::Collapsed);
 	Register->SetText(FText::FromString(Page == ETPFieldPage::Armory ?
-		(bWeaponDetails ? TEXT("WEAPON DETAILS") : TEXT("EQUIPMENT REGISTER")) : TEXT("FIELD DIRECTOR")));
-	Heading->SetText(FText::FromString(bDestinationPicker ? TEXT("Destination Picker") : Pages[static_cast<int32>(Page)]));
+		(bWeaponDetails ? TEXT("WEAPON DETAILS") : TEXT("ARMORY")) : TEXT("FIELD DIRECTOR")));
+	const TCHAR* Title = Page == ETPFieldPage::Armory ? ArmorySections[static_cast<int32>(ArmorySection)] : Pages[static_cast<int32>(Page)];
+	Heading->SetText(FText::FromString(bDestinationPicker ? TEXT("Destination Picker") : Title));
 	auto* Profile = Progression();
 	const bool bReady = Profile && Profile->GetProfile().Revision > 0;
 	Summary->SetText(FText::FromString(bReady ? FString::Printf(TEXT("%s   /   Lv %d   /   Power %d"),
@@ -243,17 +269,22 @@ void STPFieldMenu::Rebuild(bool bResetScroll)
 		}
 		break;
 	case ETPFieldPage::Fireteam: Fireteam(); break;
-	case ETPFieldPage::Armory: Armory(); break;
+	case ETPFieldPage::Armory:
+		if (ArmorySection == ETPArmorySection::Equipment) Armory();
+		else if (!bReady) Line(TEXT("Waiting for your profile to synchronize."));
+		else if (ArmorySection == ETPArmorySection::Character) Character();
+		else if (ArmorySection == ETPArmorySection::Inventory) Inventory();
+		else if (ArmorySection == ETPArmorySection::Abilities) Abilities();
+		break;
 	case ETPFieldPage::Settings: Settings(); break;
 	default:
 		if (!bReady) Line(TEXT("Waiting for your profile to synchronize."));
-		else if (Page == ETPFieldPage::Abilities) Abilities();
-		else if (Page == ETPFieldPage::Character) Character();
-		else if (Page == ETPFieldPage::Inventory) Inventory();
 		else if (Page == ETPFieldPage::Exchange) Exchange();
 		else if (Page == ETPFieldPage::Journal) Journal();
 		break;
 	}
+	// Measure new rows before focus navigation or a paint in this same frame.
+	Body->SlatePrepass(GetCachedGeometry().Scale);
 	Scroll->SetScrollOffset(Offset);
 	if (!bResetScroll && Tabs.Contains(OldFocus)) return;
 	TSharedPtr<SWidget> Target = bResetScroll ? nullptr : Actions.FindRef(Keep);
@@ -276,13 +307,21 @@ bool STPFieldMenu::HandleKey(FKey Key)
 		if (bDestinationPicker) SelectPage(ETPFieldPage::Developer);
 		else if (bWeaponDetails) { bWeaponDetails = false; Rebuild(true); }
 		else if (bConfirmDismantle || bConfirmLeave) { bConfirmDismantle = bConfirmLeave = false; Rebuild(); }
-		else if (Page == ETPFieldPage::Inventory && ItemId.IsValid()) { ItemId.Invalidate(); Rebuild(true); }
+		else if (Page == ETPFieldPage::Armory && ArmorySection == ETPArmorySection::Inventory && ItemId.IsValid()) { ItemId.Invalidate(); Rebuild(true); }
+		else if (Page == ETPFieldPage::Armory && ArmorySection != ETPArmorySection::Equipment) SelectArmorySection(ETPArmorySection::Equipment);
 		else if (Owner.IsValid()) Owner->ToggleDirector();
 		return true;
 	}
 	if (Key == EKeys::Tab || Key == EKeys::Gamepad_Special_Right)
 	{
 		if (Owner.IsValid()) Owner->ToggleDirector();
+		return true;
+	}
+	const bool bLeft = Key == EKeys::Left || Key == EKeys::Gamepad_DPad_Left;
+	if (Page == ETPFieldPage::Armory && (bLeft || Key == EKeys::Right || Key == EKeys::Gamepad_DPad_Right))
+	{
+		const int32 Count = static_cast<int32>(ETPArmorySection::Count);
+		SelectArmorySection(static_cast<ETPArmorySection>((static_cast<int32>(ArmorySection) + Count + (bLeft ? -1 : 1)) % Count));
 		return true;
 	}
 	const bool bPrevious = Key == EKeys::Q || Key == EKeys::Gamepad_LeftShoulder;
