@@ -67,9 +67,22 @@ Activity IDs are `Hub`, `Story`, `Patrol`, `PublicEvent`, `Strike`, `Dungeon`, `
 
 The included online subsystem uses LAN discovery. The default server profile backend writes to `Saved/TPProfiles`. Clients retain a local sign-in key per host and seat in GameUserSettings.ini. Use distinct `-TPUserIndex=1`, `-TPUserIndex=2`, etc. for multiple clients using one OS account. For local routed instances, use the same hostname for each port and a shared profile directory. Set `LocalProfileDirectory` in `[/Script/turingpoint.TPProgressionComponent]` to change the directory. `ITPProfileStore` is the adapter for another backend. To package a standalone server executable, build the `turingpointServer` target using an Unreal distribution with server-target support.
 
+## Boreal Outpost field kit
+
+Open `Art/Source/Boreal/BorealFieldKit.blend` in Blender 5.3 to edit or append the six props. Each object is marked for the Asset Browser and has a ground-level pivot. In Unreal, drag the static meshes from `/Game/Operations/Boreal/FieldKit` into a level at unit scale. The insulated cases stack at 142 cm intervals.
+
+To export edits from the saved Blender library and update its Unreal assets, run the following from the project root. To regenerate the Blender library from the modeling scripts, append `-- --rebuild` to the Blender command.
+
+```powershell
+blender --background --python-exit-code 1 --python Art/Source/Boreal/library.py
+& "$engine\Binaries\Win64\UnrealEditor-Cmd.exe" $project /Engine/Maps/Entry -run=PythonScript "-script=$((Resolve-Path Tools/Art/import_boreal.py).Path)" '-EnablePlugins=PythonScriptPlugin,EditorScriptingUtilities' -unattended -NullRHI
+```
+
+The saved survival level references these meshes directly. Its placement recipe and navigation bake instructions are in `Tools/Art/build_arctic_outpost.py`.
+
 ## Visual and weapon benchmarks
 
-Playable destinations use primitive geometry. To visit **DC-07 Desert Data Center**, open the Continuity Vault benchmark at `/Game/Benchmarks/ContinuityVault/ContinuityVault` in the editor and press Play. Walk with WASD and look with the mouse. From the service yard, follow the drainage wash to the sand ramp through the broken wall. The first rack aisle is accessible on foot. You can also launch the staged map directly.
+To visit **DC-07 Desert Data Center**, open the Continuity Vault benchmark at `/Game/Benchmarks/ContinuityVault/ContinuityVault` in the editor and press Play. Walk with WASD and look with the mouse. From the service yard, follow the drainage wash to the sand ramp through the broken wall. The first rack aisle is accessible on foot. You can also launch the staged map directly.
 
 ```powershell
 & '.\Saved\StagedBuilds\Windows\turingpoint.exe' '/Game/Benchmarks/ContinuityVault/ContinuityVault'
