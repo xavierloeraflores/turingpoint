@@ -1,5 +1,8 @@
 """Build Boreal Outpost in UE editor Python. Layout dimensions are in metres.
 
+The field kit is checked in. To update it, export Art/Source/Boreal/library.py
+with Blender, then run import_boreal.py with the editor PythonScript commandlet.
+
 After regenerating the level, use Build Paths and save, or bake it headlessly
 with UnrealEditor-Cmd and the following arguments after the .uproject path:
 
@@ -22,6 +25,12 @@ assets = ue.get_editor_subsystem(ue.EditorAssetSubsystem)
 levels = ue.get_editor_subsystem(ue.LevelEditorSubsystem)
 actors = ue.get_editor_subsystem(ue.EditorActorSubsystem)
 editor = ue.get_editor_subsystem(ue.UnrealEditorSubsystem)
+field_kit = {}
+for name in ("RadioDesk", "FieldGenerator", "FieldCot", "HoseReel", "InsulatedFreightCase", "PlowBarrier"):
+    path = f"{KIT}/FieldKit/SM_{name}"
+    field_kit[name] = assets.load_asset(path)
+    if not field_kit[name]:
+        raise RuntimeError("Missing field kit mesh: " + path)
 if assets.does_asset_exist(LEVEL):
     assert levels.load_level(LEVEL)
 else:
@@ -78,6 +87,12 @@ def lettering(label, p, yaw, size):
     comp.set_text(label)
     comp.set_world_size(size * 100)
     comp.set_horizontal_alignment(ue.HorizTextAligment.EHTA_CENTER)
+
+
+def prop(mesh, label, p, yaw=0):
+    comp = actor(ue.StaticMeshActor, label, p, yaw).static_mesh_component
+    comp.set_static_mesh(field_kit[mesh])
+    comp.set_collision_profile_name("BlockAll")
 
 
 def local(x, y, yaw, p):
@@ -201,17 +216,13 @@ def building(title, x, y, yaw, length, width, height, door, bridge_x=None):
                 for dx in (-1.05, 1.05):
                     place("Bunk frame", (px+dx, py, 1.0), (.15, 1.05, 2.0), "Steel")
             elif title == "01 Signals":
-                place("Radio console", (px, py, .58), (3.2, 1.15, 1.16), "Steel")
-                place("Terminal", (px, py, 1.52), (2.6, .32, .72), "Ice")
+                prop("RadioDesk", "Radio console", local(x, y, yaw, (px, py, .12)),
+                     yaw + (180 if side > 0 else 0))
             elif title == "04 Power house":
-                place("Alternator skid", (px, py, .36), (4.0, 1.8, .72), "Steel")
-                place("Generator housing", (px, py, 1.26), (3.4, 1.6, 1.5), "Orange")
-                for dx in (-.7, 0, .7):
-                    place("Cooling fin", (px+dx, py, 1.4), (.16, 1.72, 1.46), "Deck")
+                prop("FieldGenerator", "Field generator", local(x, y, yaw, (px, py, .12)),
+                     yaw + (180 if side > 0 else 0))
             elif title == "05 Infirmary":
-                place("Cot frame", (px, py, .38), (2.5, 1.05, .76), "Steel")
-                place("Cot mattress", (px, py, .82), (2.55, 1.12, .18), "Ice")
-                place("Headrest", (px+.9, py, .96), (.45, 1.02, .18), "Snow")
+                prop("FieldCot", "Field cot", local(x, y, yaw, (px, py, .12)), yaw)
             elif title == "06 Cold store":
                 for z in (.32, 1.9):
                     place("Cold store shelf", (px, py, z), (4.5, 1.45, .18), "Steel")
@@ -332,17 +343,14 @@ for x, y, yaw, tiers in (
     for dx, count in ((-1.9, tiers), (1.9, 1)):
         for tier in range(count):
             base = tier*1.42
-            block("Supply crate", local(x, y, yaw, (dx, 0, base+.66)), (3.55, 2.45, 1.32), "Deck", yaw)
-            block("Insulated lid", local(x, y, yaw, (dx, 0, base+1.37)), (3.58, 2.5, .1), "Ice", yaw)
-            for strap in (-1.05, 1.05):
-                block("Cargo strap", local(x, y, yaw, (dx+strap, 0, base+.72)),
-                      (.14, 2.53, 1.42), "Orange", yaw, solid=False)
+            prop("InsulatedFreightCase", "Insulated freight case", local(x, y, yaw, (dx, 0, base)), yaw)
 
 group = "Fuel point"
 for y in (-48, -59):
     block("Fuel tank", (-25, y, 2.4), (6.4, 6.4, 4.8), "Ice", mesh="Cylinder")
     block("Tank ID band", (-25, y, 3.15), (6.45, 6.45, .55), "Orange", mesh="Cylinder", solid=False)
     block("Snow cap", (-25, y, 4.85), (6.6, 6.6, .18), "Snow", mesh="Cylinder")
+    prop("HoseReel", "Fuel hose reel", (-20.6, y, 0), -90)
 
 group = "Snow lanes"
 # The plow leaves a steep cut on one face and a longer slope on the other.
@@ -368,10 +376,7 @@ for x, y, yaw, length, height in (
 
 for x, y, yaw in ((18, 10, 0), (-18, -9, 90), (33, 52, 90), (2, -36, 0),
                   (-65, 16, 0), (75, 0, 90), (-9, 68, 0), (-3, -79, 0)):
-    block("Jersey barrier", (x, y, .7), (6.8, .95, 1.4), "Deck", yaw)
-    block("Barrier cap", (x, y, 1.43), (6.8, 1.0, .11), "Snow", yaw)
-    for dx in (-2.5, 2.5):
-        block("Reflector band", local(x, y, yaw, (dx, 0, 1.1)), (.36, .99, .58), "Orange", yaw, solid=False)
+    prop("PlowBarrier", "Plow barrier", (x, y, 0), yaw)
 
 group = "Ingress"
 for x, y, kit in ((58, 9, "Mauler"), (-27, 35, "Rifleman"), (-8, -52, "Cleaver"),
